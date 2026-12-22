@@ -3,6 +3,7 @@
 
 import { WORKERS } from "./pet_sprites.js";
 import { isPetsWorker } from "./pet_moods.js";
+import { rememberWorkerPets } from "./worker_controls.js";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const dayName = (key) => { const [y, m, d] = String(key).split("-").map(Number); return DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] || key; };
@@ -10,7 +11,9 @@ const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI
 const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** { headline, lead, stories: [{ title, text }], total, stars: [{ id, name, count }], days: [{ day, count }] } */
-export function villageTimes(state) {
+/** opts.badges: the home village's earned badges, { petId: [{ name, at }] } (home_badges.js). */
+export function villageTimes(state, { badges = null } = {}) {
+  rememberWorkerPets(state?.workers);      // lulu-aider's jobs count for Lulu
   const days = Array.isArray(state?.daily?.days) ? state.daily.days : [], series = state?.daily?.series || {};
   const at = (row, i) => Math.max(0, Number(Array.isArray(row) ? row[i] : 0) || 0);
   const perDay = days.map((day, i) => ({ day: dayName(day), count: Object.values(series).reduce((n, r) => n + at(r, i), 0) }));
@@ -33,15 +36,22 @@ export function villageTimes(state) {
   const crew = Object.entries(team).sort((x, y) => y[1] - x[1]).map(([id, n]) => `${AGENT_NAMES[id]} ${n}`);
   const recent = Object.values(team).reduce((a, b) => a + b, 0);
   if (crew.length > 1) stories.push({ title: "Team effort", text: `Of the last ${plural(recent, "finished task")}: ${crew.slice(0, -1).join(", ")} and ${crew.at(-1)}.` });
-  const failed = (Array.isArray(state?.history) ? state.history : []).filter((h) => h?.status === "failed").length;
-  if (failed) stories.push({ title: "Bumps on the road", text: `${plural(failed, "recent task")} did not work out. Pats are welcome.` });
+  const ended = (Array.isArray(state?.history) ? state.history : []).filter((h) => h?.status === "failed" || h?.status === "done");
+  const failed = ended.filter((h) => h.status === "failed").length;
+  if (failed) {
+    const who = WORKERS.map((w) => ({ name: w.name, n: ended.filter((h) => h.status === "failed" && isPetsWorker(w.id, h.claimed_by || h.result_by || h.worker)).length })).sort((x, y) => y.n - x.n)[0];
+    const most = who?.n > 1 && who.n >= failed / 2 ? ` ${who.name} had the most (${who.n}).` : "";
+    stories.push({ title: "Bumps on the road", text: `${failed} of the last ${plural(ended.length, "finished task")} did not work out.${most} Pats are welcome.` });
+  }
   const top = (state?.workers || []).filter((w) => w?.level > 1).sort((x, y) => y.level - x.level)[0];
   if (top) stories.push({ title: `Level ${top.level} and counting`, text: `${top.name} has finished ${plural(top.xp, "task")} in total, the most experienced villager in the village.` });
   const t = state?.totals || {}, hours = (ms) => (ms >= 3600e3 ? `${Math.floor(ms / 3600e3)}h ${Math.round((ms % 3600e3) / 60e3)}m` : `${Math.max(1, Math.round(ms / 60e3))} min`);
   if (t.work_ms_week >= 60e3) stories.push({ title: `${hours(t.work_ms_week)} of work`, text: `That is how long the villagers worked for you this week${t.calls_week ? `. You answered ${plural(t.calls_week, "call")} for help, usually within ${Math.max(1, Math.round(t.wait_avg_week_ms / 1000))} seconds` : ""}.` });
   const weekAgo = Date.parse(state?.server_time || "") - 7 * 86400e3;
-  const fresh = (state?.workers || []).flatMap((w) => (w.badges || []).filter((b) => Date.parse(b.at) >= weekAgo).map((b) => `${w.name} (${b.name})`));
-  if (fresh.length) stories.push({ title: fresh.length === 1 ? "A new badge" : `${fresh.length} new badges`, text: `Well done, ${fresh.slice(0, 4).join(", ")}${fresh.length > 4 ? " and more" : ""}.` });
+  const homeBadges = Object.entries(badges || {}).map(([id, list]) => ({ name: WORKERS.find((w) => w.id === id)?.name, badges: list })).filter((w) => w.name);
+  const won = [...(state?.workers || []), ...homeBadges].map((w) => ({ name: w.name, got: (w.badges || []).filter((b) => Date.parse(b.at) >= weekAgo).map((b) => b.name) })).filter((w) => w.got.length);
+  const count = won.reduce((n, w) => n + w.got.length, 0), named = won.map((w) => `${w.name} (${w.got.join(", ")})`);
+  if (count) stories.push({ title: count === 1 ? "A new badge" : `${count} new badges`, text: `Well done, ${named.slice(0, 4).join(", ")}${named.length > 4 ? " and more" : ""}.` });
   if (today.count === 0) stories.push({ title: "Today", text: "Nothing finished yet. The day is young." });
   const tied = best && stars[1]?.count === best.count;
   return { headline: tied ? `${best.name} and ${stars[1].name} share first place` : best ? `${best.name} is worker of the week` : `${plural(total, "task")} done this week`, lead: `${plural(total, "task")} finished in the village in 7 days${best && !tied ? `, ${best.count} of them by ${best.name}` : ""}.`, stories, total, stars, days: perDay };
@@ -62,5 +72,19 @@ export function weekCard(state, usage = null) {
     const names = used.map((p) => p.name), who = names.length <= 2 ? names.join(" and ") : `${names.length} agents`;
     lines.splice(1, 0, `${big} tokens with ${who}`);
   }
+  return { title: "My week in Agents Village", lines: lines.slice(0, 5), star: t.stars[0] || null };
+}
+
+/** The "Share my week" picture for the home village (the dashboard's own workers), from the same live data as the paper. */
+export function homeWeekCard(state) {
+  const t = villageTimes(state), lines = [];
+  lines.push(`${plural(t.total, "task")} finished by my AI workers`);
+  const busiest = t.days.reduce((a, b) => (b.count > a.count ? b : a), { count: 0 });
+  if (busiest.count) lines.push(`Busiest day: ${busiest.day}, ${plural(busiest.count, "task")}`);
+  if (t.stars.length > 1) lines.push(t.stars.slice(0, 3).map((s) => `${s.name} ${s.count}`).join(" · "));
+  const hist = Array.isArray(state?.history) ? state.history : [], done = hist.filter((h) => h?.status === "done").length, failed = hist.filter((h) => h?.status === "failed").length;
+  if (done + failed >= 5) lines.push(`${Math.round((done / (done + failed)) * 100)}% of recent jobs worked out`);
+  const awake = WORKERS.filter((w) => (state?.workers || []).some((x) => x?.online && isPetsWorker(w.id, x.id))).length;
+  if (awake) lines.push(`${awake} of ${WORKERS.length} villagers on duty right now`);
   return { title: "My week in Agents Village", lines: lines.slice(0, 5), star: t.stars[0] || null };
 }

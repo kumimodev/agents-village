@@ -76,7 +76,7 @@ function segments(active, enabledModes, reasons = {}) {
  */
 export function buildOperatorModel(station, { name, lulu, worker, toggle, nowMs = Date.now() } = {}) {
   const title = name || station;
-  if (station === "lulu") {
+  if (station === "lulu" && lulu) {      // no lulu status (web village): Lulu's card shows its queue worker like Pip and Ren
     const mode = MODES.includes(lulu?.mode) ? lulu.mode : "off";
     const pill = pillFor(lulu?.engine_state, mode);
     const key = String(lulu?.engine_state || "stopped");

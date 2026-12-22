@@ -1,5 +1,10 @@
 // To-review inbox: split by supervisor (owner from job meta) and robust card rendering.
 
+import { looksLikeMarkdown, markdownLite } from "./markdown_lite.js";
+
+/** A result as formatted Markdown when it reads as Markdown, otherwise exactly as written. */
+const resultHtml = (text, cls = "") => (looksLikeMarkdown(text) ? `<div class="pv-md${cls ? ` ${cls}` : ""}">${markdownLite(text)}</div>` : `<pre${cls ? ` class="${cls}"` : ""}>${escapeHtml(text)}</pre>`);
+
 export const REVIEW_OWNERS = Object.freeze([
   { id: "main", label: "Main" },
   { id: "other", label: "Other" },
@@ -79,12 +84,12 @@ export function renderReviewCard(job, fmtTime = (s) => s) {
   const body = m.notice
     ? `<p class="card-notice" role="alert">${escapeHtml(m.notice)}</p>`
     : "";
-  const result = m.result ? `<details open><summary>Result</summary><pre>${escapeHtml(m.result)}</pre></details>` : "";
+  const result = m.result ? `<details open><summary>Result</summary>${resultHtml(m.result)}</details>` : "";
   const id = escapeHtml(m.id);
   const details = `<div class="card-details" id="d-${id}" hidden>` +
     `<div class="mut">Status: ${escapeHtml(m.status || "unknown")} · Owner: ${escapeHtml(m.owner)}</div>` +
     `<h4>Job brief</h4><pre class="brief">${escapeHtml(m.brief || "(no brief recorded)")}</pre>` +
-    `<h4>Result</h4><pre class="full-result">${escapeHtml(m.result || "(no result)")}</pre></div>`;
+    `<h4>Result</h4>${resultHtml(m.result || "(no result)", "full-result")}</div>`;
   return `<div class="card${m.blank ? " blank" : ""}" data-id="${id}">` +
     `<div class="row"><span><span class="tag">${escapeHtml(m.category)}</span> <span class="mut">by ${escapeHtml(m.by)}${when}</span></span><code>${id}</code></div>` +
     `<div class="card-title">${escapeHtml(m.title)}</div>${body}${result}` +

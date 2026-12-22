@@ -11,9 +11,11 @@ import {
 import {
   REMOTE_WORKERS,
   findWorkerForPet,
+  findShownWorker,
   resolvePetMode,
   resolveToggleState,
   mergeWorkersPayload,
+  rememberWorkerPets,
   createOptimisticToggleController,
 } from "./worker_controls.js";
 import { buildJunoMeterModel } from "./juno_meter.js";
@@ -54,6 +56,11 @@ import {
   dwellProgress,
 } from "./strip_trips.js";
 import { createFeelings, feel, isPetsWorker, jobOutcomes, lowPlan, moodFor, moodNote } from "./pet_moods.js";
+import { keepBadges } from "./home_badges.js";
+import { looksLikeMarkdown, markdownLite } from "./markdown_lite.js";
+import { dreamingNow, dreamText, lastJobLabel } from "./pet_dreams.js";
+import { SHOW_MS as WELCOME_MS, welcomeBack } from "./welcome_back.js";
+import { attachHomePlans } from "./home_plans.js";
 import { REJECT_REASONS, createQuickReview } from "./quick_review.js";
 import { stuckBubble, stuckJobs, stuckNote } from "./stuck_jobs.js";
 import { WEATHER_EVERY_MS, WEATHER_URL, festivalAt, previewOf, weatherFor } from "./village_season.js";
@@ -198,7 +205,42 @@ const pets = WORKERS.map((w, i) => ({
   stepAcc: 0,
 }));
 
+// Home village badges: worked out from the job history, kept in this browser once earned, shown on the pet card.
+const BADGE_STORE = "pv-home-badges";
+function giveHomeBadges(st) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(BADGE_STORE) || "{}"); } catch { /* start fresh */ }
+  const { saved: next, list } = keepBadges(st, saved);
+  try { localStorage.setItem(BADGE_STORE, JSON.stringify(next)); } catch { /* private mode: badges last until reload */ }
+  homeBadges = list;
+}
+let homeBadges = {};                                  // petId -> badges, read by the pet card
+
+// "While you were away": greet once per absence of 4+ hours (welcome_back.js). The last look is saved each minute.
+const LOOK_STORE = "pv-last-look";
+let welcome = null, lookSavedAt = 0;
+document.addEventListener?.("visibilitychange", () => { if (!document.hidden) lookSavedAt = 0; });   // back on the page: check again
+function noteLook(st) {
+  if (document.hidden) return;                          // a background tab is not a look
+  const now = Date.now();
+  if (!lookSavedAt) {                                   // first data since the strip or page opened
+    let last = NaN;
+    try { last = Number(localStorage.getItem(LOOK_STORE)); } catch { /* no storage */ }
+    const w = welcomeBack(st.history, last || NaN, now);
+    if (w) welcome = { ...w, until: now + WELCOME_MS };
+  }
+  if (now - lookSavedAt >= 60e3) {
+    lookSavedAt = now;
+    try { localStorage.setItem(LOOK_STORE, String(now)); } catch { /* private mode */ }
+  }
+}
+
+// What the pet shows (it may be a tagged helper like lulu-aider while that one works) ...
 function workerState(p) {
+  return findShownWorker(state?.workers, p.id);
+}
+// ... and the worker its on/off buttons switch (always the pet's own).
+function controlWorker(p) {
   return findWorkerForPet(state?.workers, p.id);
 }
 
@@ -403,12 +445,15 @@ function textWidth(text) {
 }
 
 function bubbleText(p) {
+  // the greeting is short-lived, so it goes first; a stuck job keeps its bubble afterwards
+  if (welcome && welcome.petId === p.id) { if (Date.now() < welcome.until) return welcome.text; welcome = null; }
   const sj = stuckFor(p);
   if (sj) return sj.bubble || stuckBubble(sj);
   if (p.trip.phase === PHASE.DELIVER) return "DELIVERED!";
   if (p.mode === "working" && p.trip.phase === PHASE.FREE) return p.task;
   const ws = workerState(p);
   if (ws?.your_turn && ws.bubble) return ws.bubble.toUpperCase().slice(0, 18);   // agent village: finished, waiting for you
+  if (!AGENTS && (p.mode === "sleeping" || p.mode === "offline") && dreamingNow(p.slot, Date.now())) return dreamText(state?.history, p.id);
   return "";
 }
 
@@ -421,13 +466,13 @@ function drawBubbles(requests, now) {
   const hop = Math.floor(now / 500) % 2;
   ctx.font = "bold 8px Consolas, monospace";
   ctx.textAlign = "left";
-  for (const { p, text, alarm } of requests) {
+  for (const { p, text, alarm, dream } of requests) {
     const b = boxes.get(p.id);
-    const by = b.y - hop;
+    const by = b.y - (dream ? 0 : hop);              // dreams float still
     px(b.x, by, b.w, BUBBLE_H, "#2a211c");
-    px(b.x + 1, by + 1, b.w - 2, BUBBLE_H - 2, alarm ? "#ffd0c4" : "#fff4d6");
-    px(b.x + 1, by + 1, 3, BUBBLE_H - 2, alarm ? "#e0533d" : p.stone.base);
-    px(b.x + 3, by + 1, 1, BUBBLE_H - 2, alarm ? "#9c2f22" : p.stone.shadow);
+    px(b.x + 1, by + 1, b.w - 2, BUBBLE_H - 2, alarm ? "#ffd0c4" : dream ? "#e6defa" : "#fff4d6");
+    px(b.x + 1, by + 1, 3, BUBBLE_H - 2, alarm ? "#e0533d" : dream ? "#8a78c0" : p.stone.base);
+    px(b.x + 3, by + 1, 1, BUBBLE_H - 2, alarm ? "#9c2f22" : dream ? "#5a4a8a" : p.stone.shadow);
     px(b.tailX - 2, by + BUBBLE_H, 5, 1, "#2a211c");
     px(b.tailX - 1, by + BUBBLE_H + 1, 3, 1, "#2a211c");
     px(b.tailX - 1, by + BUBBLE_H - 1, 3, 1, "#fff4d6");
@@ -704,7 +749,7 @@ function paintVillage(now) {
   for (const p of [...pets].sort((a, b) => (a.fy - b.fy) || (a.x - b.x))) {
     const drawTop = drawPet(p, now);
     const text = bubbleText(p);
-    if (text) requests.push({ p, text, alarm: Boolean(stuckFor(p)), bottom: drawTop + 4 - 5 });
+    if (text) requests.push({ p, text, alarm: Boolean(stuckFor(p)), dream: text.startsWith("ZZ "), bottom: drawTop + 4 - 5 });
   }
   scene.rain(ctx, { W, weather }, now);
   scene.names(ctx, pets.map((p) => ({ name: p.name, level: workerState(p)?.level, x: slotCenter(p.slot), raised: slotCenter(p.slot) + 26 > hudLeft })));
@@ -713,8 +758,12 @@ function paintVillage(now) {
   drawJobAnimations();
 }
 
+// 30 frames a second is plenty for 2-frame pixel art and roughly halves the work of an always-on strip
+// (a 144 Hz screen would otherwise draw it 144 times a second). ?fps=60 brings back the old rate.
+const FPS = Math.min(240, Math.max(5, Number(new URLSearchParams(LOC.search).get("fps")) || 30)), FRAME_MS = 1000 / FPS;
 let last = performance.now();
 function frame(now) {
+  if (now - last < FRAME_MS - 2) { requestAnimationFrame(frame); return; }   // not yet time for the next picture
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!(HOUR >= 0 && HOUR < 24)) sgtHour = villageHour();
@@ -780,7 +829,9 @@ function renderReview() {
   const parts = [head];
   if (c) {
     parts.push(el("div", "qr-title", c.title));
-    parts.push(el("pre", c.notice ? "qr-result bad" : "qr-result", c.notice || c.result));
+    if (c.notice) parts.push(el("pre", "qr-result bad", c.notice));
+    else if (!looksLikeMarkdown(c.result)) parts.push(el("pre", "qr-result", c.result));                 // diffs and logs as written
+    else { const r = el("div", "qr-result md"); r.innerHTML = markdownLite(c.result); parts.push(r); }   // escaped first: safe
     const row = el("div", "qr-row");
     if (v.rejecting) {
       row.appendChild(el("span", "qr-ask", "Why?"));
@@ -888,6 +939,7 @@ canvas.addEventListener("click", (ev) => {
     const sj = stuckFor(pet);
     if (sj) calmed.add(sj.key);
     closeReview();
+    showTip(null);
     if (popover.station === pet.station) closePopover(); else openPopover(pet);
     return;
   }
@@ -908,9 +960,18 @@ canvas.addEventListener("click", (ev) => {
   }
 });
 canvas.addEventListener("mouseleave", () => showTip(null));
+/** One line about a pet for its hover tip: what it is doing, or what it did last. */
+function petTip(p) {
+  const last = AGENTS ? "" : lastJobLabel(state?.history, p.id).toLowerCase();
+  const won = AGENTS ? 0 : homeBadges[p.id]?.length || 0;
+  const doing = stuckFor(p) ? "stuck, needs a look" : p.mode === "working" ? `working${p.task ? ` on ${p.task.replace(/\.+$/, "").toLowerCase()}` : ""}`
+    : p.mode === "sleeping" ? "asleep (paused)" : p.mode === "offline" ? "offline" : "ready for a job";
+  return [`${p.name}: ${doing}`, p.mode !== "working" && last ? `last job: ${last}` : "", won ? `${won} badge${won === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+}
 canvas.addEventListener("mousemove", (ev) => {
   const e = villageEvent(ev);
-  showTip(buildingUnder(e), ev);
+  const pet = AGENTS ? null : [...pets].reverse().find((p) => inRect(e, petRect(p)));   // agent cards say it all already
+  showTip(pet && popover.station !== pet.station ? { tooltip: petTip(pet) } : buildingUnder(e), ev);
   canvas.style.cursor = pets.some((p) => inRect(e, petRect(p))) || landmarkRects().some((r) => inRect(e, r)) ? "pointer" : "default";
 });
 
@@ -922,10 +983,10 @@ function popoverModel(p) {
   const nowMs = Date.now();
   if (AGENTS) return buildAgentModel(workerState(p), { name: p.name, nowMs });
   if (popoverKind(p.station) === "operator") {
-    const ws = workerState(p);
+    const ws = controlWorker(p);
     return buildOperatorModel(p.station, {
       name: p.name,
-      lulu,
+      lulu: WEB ? null : lulu,                 // the web cannot see Lulu's engine on the desktop
       worker: ws,
       toggle: toggleCtl.getOverlay(ws?.id ?? p.id),
       nowMs,
@@ -985,6 +1046,12 @@ function renderPopover() {
   if (sj) popoverEl.appendChild(el("div", "pp-note alarm", sj.note || stuckNote(sj)));
   if (note) popoverEl.appendChild(el("div", "pp-note", note));
   if (m.note) popoverEl.appendChild(el("div", "pp-note", m.note));
+  const won = AGENTS ? null : homeBadges[p.id];       // home badges (the agent card lists its own)
+  if (won?.length) {
+    const b = el("div", "pp-note pp-badges", `Badges: ${won.map((x) => x.name).join(", ")}`);
+    b.title = won.map((x) => `${x.name}: ${x.text}`).join("\n");
+    popoverEl.appendChild(b);
+  }
   positionPopover(p);
 }
 
@@ -1008,7 +1075,7 @@ async function onSegment(p, m, mode) {
     lulu = res || { ...lulu, mode: act.mode };
     renderHud();
   } else {
-    const ws = workerState(p);
+    const ws = controlWorker(p);
     const res = await toggleCtl.toggle(act.workerId, ws, { name: p.name });
     if (res && res.ok) pollState();
   }
@@ -1152,7 +1219,7 @@ if (workerTogglesEl) {
     for (const c of [img, labelSpan, dot]) btn.appendChild(c);
 
     btn.addEventListener("click", async () => {
-      const ws = workerState(rw);
+      const ws = controlWorker(rw);
       if (!ws) return;
       const res = await toggleCtl.toggle(ws.id, ws, { name: rw.name });
       if (res && res.ok) {
@@ -1399,6 +1466,10 @@ async function pollState() {
   const next = mergeWorkersPayload(statePayload, workersPayload);
   const prevState = state;
   state = next;
+  rememberWorkerPets(next?.workers);           // workers the server tags with a pet (lulu-aider) act through that pet
+  if (!AGENTS && statePayload) { try { giveHomeBadges(next); } catch (e) { console.warn("badges skipped:", e); } }
+  if (!AGENTS && statePayload) noteLook(next);
+  if (!AGENTS) attachHomePlans(next);                    // Bram and Nova look hungry when their plan is nearly used up
   if (AGENTS) window.villageState = next;      // the page around the village reads it from here
   runJobEvents(prevState, next);
   if (statePayload) {

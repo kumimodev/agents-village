@@ -63,12 +63,16 @@
   .pp-fill { display: block; height: 100%; background: #4fc36b; } .pp-fill.low { background: #f0b429; } .pp-fill.crit { background: #e0533d; }
   .pp-note { margin-top: 4px; color: #a39478; font-size: 10px; }
   .pp-note.alarm { color: #ff8e7c; }
+  .pp-note.pp-badges { color: #f4d284; }
   #quick-review { position: absolute; z-index: 8; top: 4px; width: min(620px, calc(100vw - 16px)); max-height: 152px; box-sizing: border-box; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; background: #2a211c; border: 2px solid #8a6a43; box-shadow: 0 2px 0 #120d0a; font: 11px Consolas, monospace; }
   #quick-review[hidden] { display: none; }
   .qr-head, .qr-row { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
   .qr-meta { flex: 1; color: #bba884; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .qr-head .pp-name { white-space: nowrap; } .qr-head .qr-meta { margin-left: 4px; }
   .qr-title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .qr-result.md { white-space: normal; } .qr-result.md > * { margin: 0 0 3px; } .qr-result.md ul, .qr-result.md ol { padding-left: 14px; }
+  .qr-result.md h4, .qr-result.md h5, .qr-result.md h6 { font-size: inherit; color: #f4d284; } .qr-result.md code { color: #f4d284; font: inherit; }
+  .qr-result.md pre { white-space: pre-wrap; background: #120d0a; padding: 2px 4px; font: inherit; } .qr-result.md blockquote { border-left: 2px solid #5b4630; padding-left: 4px; }
   .qr-result { flex: 1; min-height: 30px; margin: 0; padding: 3px 5px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.35; color: #e9dcc0; background: #1e1713; border: 1px solid #5b4630; }
   .qr-btn { font: inherit; font-weight: bold; color: #f4ead0; background: #3a2d25; border: 2px solid #5b4630; padding: 2px 7px; cursor: pointer; white-space: nowrap; }
   .qr-btn:hover { background: #51402f; }
@@ -130,7 +134,7 @@
   <section class="sec" data-section="Workers" id="workers-section">
     <h3 class="sec-h" data-icon="workers">Workers</h3>
     <div class="chips" id="worker-toggles" aria-label="Workers: click a chip to switch it on or off">
-      <span class="chip static mira-meter" id="mira-meter" title="Mira quota: waiting for worker stats"><img id="mira-img" alt="" src="./sprites/juno_idle_f1.png"><span>Mira</span><span class="mira-dot" id="mira-dot"></span><span id="mira-text">Mira --</span><span class="mira-bar" id="mira-bar" hidden><span class="mira-bar-fill" id="mira-bar-fill"></span></span></span>
+      <span class="chip static mira-meter" id="mira-meter" title="Mira quota: waiting for worker stats"><img id="mira-img" alt="" src="./sprites/mira_idle_f1.png"><span>Mira</span><span class="mira-dot" id="mira-dot"></span><span id="mira-text">Mira --</span><span class="mira-bar" id="mira-bar" hidden><span class="mira-bar-fill" id="mira-bar-fill"></span></span></span>
     </div>
   </section>
   <section class="sec" data-section="Queue" id="queue-section">

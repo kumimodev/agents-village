@@ -62,14 +62,39 @@ export function isWorkerOnline(worker, nowMs = Date.now()) {
   return nowMs - seenMs <= onlineTimeoutMsForWorker(worker);
 }
 
+// The server can say which pet a worker belongs to ("villager": "lulu" on lulu-aider). Remembered here so that
+// events and history from those workers reach the same pet. Keys are the pet's own word (lulu, ren, pip ...).
+const PET_KEY = { "pet-mira": "mira", "pet-bram": "bram", "pet-lulu": "lulu", "pet-ren": "ren", "pet-pip": "pip", "pet-nova": "nova", "pet-coco": "coco", "pet-sol": "sol" };
+const extraWorkers = new Map();   // worker id -> pet key, from the server's "villager" field
+/** Learns the "villager" field of every worker in a state payload. */
+export function rememberWorkerPets(workers) {
+  if (!Array.isArray(workers)) return;
+  for (const w of workers) if (w && typeof w.id === "string" && typeof w.pet === "string" && w.pet && !PET_KEY[w.id]) extraWorkers.set(w.id, w.pet.toLowerCase());
+}
+const ownIds = (petId) => (petId === "pet-pip" ? ["pet-pip", "pet-pip-2"] : [petId]);
+/** Every worker that counts for a pet: its own, plus any the server tagged with it (for events, history, the paper). */
 export function workerIdsForPet(petId) {
-  return petId === "pet-pip" ? ["pet-pip", "pet-pip-2"] : [petId];
+  const base = ownIds(petId), key = PET_KEY[petId];
+  if (key) for (const [id, pet] of extraWorkers) if (pet === key && !base.includes(id)) base.push(id);
+  return base;
+}
+const busy = (w) => (Array.isArray(w.current) ? w.current.length : Number(w.current) || 0) > 0 || Number(w.claimed_now) > 0;
+
+// The worker a pet's on/off controls act on: only the villager's own workers (never a tagged extra like lulu-aider),
+// the online one first, then the most recently seen. Keeps the original queue record.
+export function findWorkerForPet(workers, petId, nowMs = Date.now()) {
+  return pickWorker(workers, ownIds(petId), nowMs, false);
 }
 
-// Keep the original queue record so controls target the worker shown by the pet.
-export function findWorkerForPet(workers, petId, nowMs = Date.now()) {
+// The worker a pet shows (walk, bubble, mood): also the tagged extras, and a worker with a job comes first.
+export function findShownWorker(workers, petId, nowMs = Date.now()) {
   if (!Array.isArray(workers)) return null;
-  const ids = workerIdsForPet(petId);
+  rememberWorkerPets(workers);
+  return pickWorker(workers, workerIdsForPet(petId), nowMs, true);
+}
+
+function pickWorker(workers, ids, nowMs, busyFirst) {
+  if (!Array.isArray(workers)) return null;
   let best = null;
   for (const worker of workers) {
     if (!worker || !ids.includes(worker.id)) continue;
@@ -77,11 +102,12 @@ export function findWorkerForPet(workers, petId, nowMs = Date.now()) {
       best = worker;
       continue;
     }
-    const online = isWorkerOnline(worker, nowMs);
-    const bestOnline = isWorkerOnline(best, nowMs);
+    // a worker with a job beats an idle one, an online one beats an offline one, then the most recently seen
+    const online = isWorkerOnline(worker, nowMs), bestOnline = isWorkerOnline(best, nowMs);
+    const working = busyFirst && online && busy(worker), bestWorking = busyFirst && bestOnline && busy(best);
     const seen = parseLastSeenMs(worker.last_seen) ?? -Infinity;
     const bestSeen = parseLastSeenMs(best.last_seen) ?? -Infinity;
-    if (online !== bestOnline ? online : seen > bestSeen) best = worker;
+    if (working !== bestWorking ? working : online !== bestOnline ? online : seen > bestSeen) best = worker;
   }
   return best;
 }

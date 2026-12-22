@@ -179,7 +179,7 @@ function tick() {
   notify(calls);
   ring(calls);
   document.title = n ? `(${n}) needs you - Agents Village` : "Agents Village";
-  const icon = calls.length ? art(calls[0].id, "hungry") : "village/sprites/goji_happy_f1.png";
+  const icon = calls.length ? art(calls[0].id, "hungry") : "village/sprites/lulu_happy_f1.png";
   if (favicon.getAttribute("href") !== icon) favicon.setAttribute("href", icon);   // the tab shows a hungry pet too
   const tot = s.totals, bits = [`${plural(tot.working, "session")} working`, `${plural(tot.done_today, "task")} done today`];
   if (tot.work_ms_today >= 60e3) bits.push(`${hours(tot.work_ms_today)} of work for you`);
