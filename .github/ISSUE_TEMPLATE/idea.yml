@@ -1,0 +1,9 @@
+name: Idea
+description: A new pet, building, agent or anything else
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make the village better for you?
+    validations:
+      required: true

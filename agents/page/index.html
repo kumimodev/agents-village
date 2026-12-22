@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents Village</title>
+<meta name="description" content="Your coding agents as villagers in a pixel village.">
+<link rel="icon" href="village/sprites/goji_happy_f1.png">
+<link rel="stylesheet" href="village/village_paper.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header>
+  <h1>Agents Village</h1>
+  <p id="now" role="status">Opening the village...</p>
+  <div id="alert" role="alert" hidden></div>
+  <div class="tools">
+    <button id="float" type="button" aria-pressed="false" title="Keep the village on top of your other windows" hidden>Float</button>
+    <button id="tell" type="button" aria-pressed="false" title="Show a notification when a villager needs you">Tell me</button>
+    <button id="sound" type="button" aria-pressed="false" title="Play a soft chime when a villager needs you">Sound</button>
+    <button id="size" type="button" aria-pressed="false">Tall village</button>
+  </div>
+</header>
+<div id="stage"><iframe id="village" title="The village" scrolling="no"></iframe></div>
+<p id="plan-warn" role="status" hidden></p>
+<main>
+  <section id="who" aria-labelledby="who-h">
+    <h2 id="who-h">At work</h2>
+    <div id="cards"></div>
+    <div id="empty" hidden>
+      <p><strong>Everyone is asleep.</strong> Connect Claude Code and the next session you start wakes up a pet:</p>
+      <pre id="cmd">pet-village install</pre>
+      <p>Codex, Gemini CLI, Antigravity or Qwen Code too? Connect every agent on this computer:</p>
+      <pre>pet-village install --all</pre>
+      <p>Or let a pet run any command:</p>
+      <pre>pet-village run -- npm test</pre>
+    </div>
+    <h2>Asleep</h2>
+    <div id="asleep"></div>
+    <h2 id="usage-h" hidden>Usage</h2>
+    <div id="usage" aria-labelledby="usage-h"></div>
+  </section>
+  <section id="log-box" aria-labelledby="log-h">
+    <h2 id="log-h">Village log</h2>
+    <ol id="log"></ol>
+  </section>
+  <section id="paper" aria-label="Weekly newspaper"></section>
+</main>
+<footer id="foot">Runs only on this computer. Prompts, code and file contents are never sent to the village.</footer>
+<script type="module" src="page.js"></script>
+</body>
+</html>

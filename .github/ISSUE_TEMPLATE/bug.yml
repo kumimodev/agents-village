@@ -1,0 +1,27 @@
+name: Something does not work
+description: A pet does not wake up, looks wrong, or the village will not open
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `pet-village doctor`
+      description: It shows your Node version and what is connected. It contains no prompts or code.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Claude Code 2.1.353, or codex 0.x
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows, Linux]

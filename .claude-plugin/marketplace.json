@@ -1,0 +1,13 @@
+{
+  "name": "pet-village",
+  "owner": {
+    "name": "kumimodev"
+  },
+  "plugins": [
+    {
+      "name": "pet-village",
+      "source": "./",
+      "description": "Your Claude Code sessions as villagers in a pixel village"
+    }
+  ]
+}

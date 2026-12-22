@@ -1,0 +1,56 @@
+{
+  "name": "pet-village",
+  "version": "0.10.0",
+  "description": "Your coding agents as pets in a pixel village. A pet waves when a session needs you. Plus plan limits and token usage for Claude Code, Codex, Gemini, OpenCode, Copilot, Qwen and Cline.",
+  "type": "module",
+  "bin": {
+    "pet-village": "agents/cli.mjs"
+  },
+  "files": [
+    "agents",
+    "src",
+    "hooks",
+    ".claude-plugin"
+  ],
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node agents/cli.mjs",
+    "demo": "node agents/cli.mjs demo",
+    "test": "node --test",
+    "build:demo": "node scripts/build-demo.mjs"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "gemini-cli",
+    "goose",
+    "amp",
+    "kimi",
+    "antigravity",
+    "opencode",
+    "copilot",
+    "qwen-code",
+    "cline",
+    "roo-code",
+    "coding-agents",
+    "ai-agents",
+    "usage",
+    "rate-limits",
+    "statusline",
+    "pixel-art",
+    "pets",
+    "dashboard",
+    "tamagotchi"
+  ],
+  "license": "SEE LICENSE IN LICENSE",
+  "homepage": "https://kumimodev.github.io/agents-village/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kumimodev/agents-village.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kumimodev/agents-village/issues"
+  }
+}

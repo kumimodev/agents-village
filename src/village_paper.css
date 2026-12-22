@@ -1,0 +1,7 @@
+/* The Village Times: light paper on any background. */
+.pv-times { box-sizing: border-box; max-width: 640px; background: #f3e7c9; color: #33251a; padding: 16px 18px 18px; border: 2px solid #c9b48a; font: 15px/1.45 Georgia, "Times New Roman", serif; }
+.pv-times .mast { text-align: center; font-size: 25px; font-weight: bold; line-height: 1.1; } .pv-times .date { text-align: center; font-size: 12px; padding: 5px 0; margin: 8px 0 12px; border-block: 1px solid #33251a; }
+.pv-times .lead { display: flex; gap: 12px; align-items: center; } .pv-times .lead img { width: 96px; height: 96px; image-rendering: pixelated; flex: none; background: #e2d2a8; }
+.pv-times h3 { margin: 0 0 4px; font-size: 20px; line-height: 1.15; } .pv-times h4 { margin: 12px 0 1px; font-size: 15px; } .pv-times p { margin: 0; }
+.pv-times .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; margin-top: 16px; font-size: 11px; text-align: center; }
+.pv-times .week div i { display: block; background: #8a5a2c; margin: 2px 0; min-height: 1px; } .pv-times .week div:last-child i { background: #c0452f; }

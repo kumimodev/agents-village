@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents Village Strip</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: transparent !important; overflow: hidden; width: 100%; height: 100%; user-select: none; -webkit-user-select: none; }
+  body { font-family: "Press Start 2P", "Silkscreen", "VT323", "Consolas", "Courier New", monospace; font-size: 10px; color: #f4ead0; }
+  canvas { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; image-rendering: pixelated; background: transparent; }
+  #hud { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 6px; padding: 5px 7px; background: #2a211c; border: 2px solid #8a6a43; box-shadow: 0 2px 0 #120d0a; }
+  .seg { display: flex; border: 2px solid #5b4630; }
+  .seg button { font: inherit; font-weight: bold; background: #3a2d25; color: #bba884; border: 0; border-right: 2px solid #5b4630; padding: 3px 7px; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button.active { background: #d9a441; color: #2a211c; }
+  .seg button:hover:not(.active) { background: #51402f; }
+  .mode-group { display: inline-flex; align-items: center; gap: 6px; }
+  #status-dot { width: 9px; height: 9px; border-radius: 50%; background: #9a9a9a; border: 1px solid #000; flex-shrink: 0; }
+  #status-dot.ready { background: #4fc36b; } #status-dot.warn { background: #f0b429; } #status-dot.err { background: #e0533d; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font: inherit; background: #3a2d25; color: #e9dcc0; border: 2px solid #5b4630; padding: 2px 6px 2px 3px; cursor: pointer; white-space: nowrap; }
+  .chip img { width: 20px; height: 20px; image-rendering: pixelated; }
+  .chip:hover:not(:disabled):not(.static) { background: #51402f; }
+  .chip.static { cursor: default; }
+  .chip.paused { color: #bba884; }
+  .chip.offline, .chip:disabled.offline { color: #837d79; opacity: 1; cursor: not-allowed; }
+  .chip.pending { opacity: 0.72; cursor: wait; }
+  .chip.err { border-color: #e0533d; }
+  .wtoggle-dot { width: 6px; height: 6px; display: inline-block; background: #837d79; flex-shrink: 0; }
+  .chip.on .wtoggle-dot { background: #4fc36b; }
+  .chip.paused .wtoggle-dot { background: #d9a441; }
+  .chip.offline .wtoggle-dot { background: #666; }
+  .stat { padding: 2px 6px; border: 2px solid #5b4630; background: #3a2d25; white-space: nowrap; }
+  .mira-meter { display: inline-flex; align-items: center; gap: 4px; }
+  #mira-text { display: none; }
+  .mira-dot { width: 6px; height: 6px; display: inline-block; background: #837d79; flex-shrink: 0; }
+  .mira-dot.working { background: #4fc36b; }
+  .mira-dot.idle { background: #d9a441; }
+  .mira-dot.sleeping { background: #8da0d8; }
+  .mira-bar { width: 34px; height: 6px; background: #1e1713; border: 1px solid #5b4630; display: inline-block; overflow: hidden; }
+  .mira-bar[hidden] { display: none; }
+  .mira-bar-fill { display: block; height: 100%; width: 0%; background: #4fc36b; }
+  .mira-bar-fill.low { background: #f0b429; }
+  .mira-bar-fill.crit { background: #e0533d; }
+  #pet-popover { position: absolute; z-index: 5; min-width: 150px; max-width: 230px; padding: 5px 7px; background: #2a211c; border: 2px solid #8a6a43; box-shadow: 0 2px 0 #120d0a; outline: none; }
+  #pet-popover[hidden] { display: none; }
+  #pet-popover[data-placement="above"]::after, #pet-popover[data-placement="below"]::after { content: ""; position: absolute; left: calc(var(--arrow-x, 20px) - 5px); width: 8px; height: 8px; background: #2a211c; border: 2px solid #8a6a43; transform: rotate(45deg); }
+  #pet-popover[data-placement="above"]::after { bottom: -7px; border-top: 0; border-left: 0; }
+  #pet-popover[data-placement="below"]::after { top: -7px; border-bottom: 0; border-right: 0; }
+  .pp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .pp-name { font-weight: bold; color: #f4d284; }
+  .pp-pill { padding: 1px 5px; font-weight: bold; border: 2px solid #000; color: #111; background: #9a9a9a; }
+  .pp-pill.ready { background: #4fc36b; } .pp-pill.busy { background: #f0b429; } .pp-pill.offline { background: #9a9a9a; } .pp-pill.idle { background: #8da0d8; }
+  .pp-seg { display: flex; border: 2px solid #5b4630; }
+  .pp-seg button { flex: 1; font: inherit; font-weight: bold; background: #3a2d25; color: #bba884; border: 0; border-right: 2px solid #5b4630; padding: 3px 0; cursor: pointer; }
+  .pp-seg button:last-child { border-right: 0; }
+  .pp-seg button.active { background: #d9a441; color: #2a211c; }
+  .pp-seg button:hover:not(.active):not(:disabled) { background: #51402f; }
+  .pp-seg button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .pp-row { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+  .pp-label { color: #bba884; min-width: 28px; } .pp-text { flex: 1; white-space: nowrap; }
+  .pp-bar { width: 44px; height: 6px; background: #1e1713; border: 1px solid #5b4630; overflow: hidden; }
+  .pp-fill { display: block; height: 100%; background: #4fc36b; } .pp-fill.low { background: #f0b429; } .pp-fill.crit { background: #e0533d; }
+  .pp-note { margin-top: 4px; color: #a39478; font-size: 10px; }
+  .pp-note.alarm { color: #ff8e7c; }
+  #quick-review { position: absolute; z-index: 8; top: 4px; width: min(620px, calc(100vw - 16px)); max-height: 152px; box-sizing: border-box; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; background: #2a211c; border: 2px solid #8a6a43; box-shadow: 0 2px 0 #120d0a; font: 11px Consolas, monospace; }
+  #quick-review[hidden] { display: none; }
+  .qr-head, .qr-row { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .qr-meta { flex: 1; color: #bba884; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qr-head .pp-name { white-space: nowrap; } .qr-head .qr-meta { margin-left: 4px; }
+  .qr-title { font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .qr-result { flex: 1; min-height: 30px; margin: 0; padding: 3px 5px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.35; color: #e9dcc0; background: #1e1713; border: 1px solid #5b4630; }
+  .qr-btn { font: inherit; font-weight: bold; color: #f4ead0; background: #3a2d25; border: 2px solid #5b4630; padding: 2px 7px; cursor: pointer; white-space: nowrap; }
+  .qr-btn:hover { background: #51402f; }
+  .qr-btn.ok { background: #2f7a43; border-color: #4fc36b; } .qr-btn.ok:hover { background: #3a9453; }
+  .qr-btn.no { background: #7a2a1e; border-color: #e0533d; } .qr-btn.no:hover { background: #963627; }
+  .qr-ask { font-weight: bold; color: #f4d284; }
+  .qr-undo { background: #d9a441; border-color: #f4d284; color: #2a211c; } .qr-undo:hover { background: #f0c060; }
+  .bad, .qr-meta.bad { color: #ff8e7c; }
+  @keyframes flash { 50% { background: #7a2a1e; } }
+  .btn { font: inherit; font-weight: bold; background: #3a2d25; color: #f4ead0; border: 2px solid #5b4630; padding: 3px 7px; cursor: pointer; }
+  .btn:hover { background: #51402f; }
+  .btn.active { background: #d9a441; color: #2a211c; border-color: #f4d284; }
+  #workers.partial { border-color: #d9a441; } #workers.off { color: #837d79; } #workers.ok { border-color: #4fc36b; }
+  #village-tip { position: absolute; z-index: 7; max-width: 300px; padding: 3px 6px; background: #2a211c; color: #f4ead0; border: 2px solid #8a6a43; font: 11px Consolas, monospace; pointer-events: none; }
+  #village-tip[hidden] { display: none; }
+  #hud-popover { position: absolute; z-index: 6; min-width: 230px; max-width: 320px; padding: 8px; color: #f4ead0; background: repeating-linear-gradient(0deg, #4a3320 0 6px, #43301e 6px 7px); border: 4px solid #8a6a43; box-shadow: inset 0 0 0 2px #2a1d12, 0 4px 0 #120d0a; display: flex; flex-direction: column; gap: 6px; outline: none; }
+  #hud-popover[hidden] { display: none; }
+  /* The strip is only 160px tall and sits on the taskbar: the menu opens to the LEFT of the buttons at a fixed size,
+     so it always fits inside the window and does not jump when its numbers change. */
+  #hud-popover.wide { flex-direction: row; align-items: stretch; width: 600px; max-width: none; height: 144px; box-sizing: border-box; }
+  #hud-popover.wide .sec { flex: 1 1 0; min-width: 0; overflow: hidden; }
+  #hud-popover.wide #workers-section { flex: 1.5 1 0; }
+  #hud-popover.wide .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  #hud-popover.wide .chip { min-width: 0; overflow: hidden; white-space: nowrap; }
+  #hud-popover.wide .queue-text { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  #hud-popover.wide #open { flex-direction: column; align-items: flex-start; }
+  #hud-popover.wide #open .sub { margin-left: 0; }
+  #hud-popover.compact { width: 180px; min-width: 0; max-height: 144px; box-sizing: border-box; }
+  .sec { padding: 5px 6px 6px; background: #2a211c; border: 2px solid #5b4630; }
+  .sec[hidden] { display: none; }
+  .sec-h { display: flex; align-items: center; gap: 5px; margin: 0 0 5px; font: inherit; font-weight: bold; color: #f4d284; text-transform: uppercase; letter-spacing: 0.04em; }
+  .px-icon { display: inline-block; vertical-align: middle; }
+  .queue-text { margin: 0; line-height: 1.5; color: #e9dcc0; }
+  .queue-text.need, .need-badge { color: #ff8e7c; }
+  .need-badge { display: inline-block; margin-left: 4px; }
+  .need-badge[hidden] { display: none; }
+  #open { width: 100%; text-align: left; display: flex; align-items: center; gap: 6px; }
+  #open .sub { margin-left: auto; color: #ff8e7c; }
+  #open.need { border-color: #e0533d; }
+  #workers.need { border-color: #e0533d; }
+  #more.gear { padding: 3px 5px; line-height: 0; }
+  #more-menu { display: flex; flex-direction: column; gap: 4px; }
+  #more-menu[hidden] { display: none; }
+  #hud-popover .menu-item { text-align: left; }
+  #hud-popover .menu-item[hidden] { display: none; }
+  /* ?web=1 (web dashboard): read-only, no desktop toolbar or on/off switches; the sky is drawn on the canvas */
+  body.web #hud, body.web #hud-popover, body.web .pp-seg { display: none !important; }
+  /* phones: the frame is scaled down, so pet details use bigger text to stay readable */
+  body.rows #pet-popover { font-size: 19px; max-width: 420px; padding: 10px 14px; }
+  body.rows .pp-note { font-size: 17px; } body.rows .pp-bar { width: 80px; height: 10px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="pet-popover" role="dialog" aria-label="Villager details" tabindex="-1" hidden></div>
+<div id="village-tip" hidden></div>
+<div id="quick-review" role="dialog" aria-label="Quick review" hidden></div>
+<div id="hud-popover" role="menu" tabindex="-1" hidden>
+  <section class="sec" data-section="Workers" id="workers-section">
+    <h3 class="sec-h" data-icon="workers">Workers</h3>
+    <div class="chips" id="worker-toggles" aria-label="Workers: click a chip to switch it on or off">
+      <span class="chip static mira-meter" id="mira-meter" title="Mira quota: waiting for worker stats"><img id="mira-img" alt="" src="./sprites/juno_idle_f1.png"><span>Mira</span><span class="mira-dot" id="mira-dot"></span><span id="mira-text">Mira --</span><span class="mira-bar" id="mira-bar" hidden><span class="mira-bar-fill" id="mira-bar-fill"></span></span></span>
+    </div>
+  </section>
+  <section class="sec" data-section="Queue" id="queue-section">
+    <h3 class="sec-h" data-icon="queue">Queue</h3>
+    <p class="queue-text" id="queue-text">Nothing queued, nothing to review</p>
+  </section>
+  <section class="sec" data-section="Open" id="open-section">
+    <h3 class="sec-h" data-icon="open">Open</h3>
+    <button class="btn menu-item" id="open" type="button" role="menuitem" title="Open Agents Village">Open Agents Village<span class="sub" id="open-sub"></span></button>
+  </section>
+  <div id="more-menu" hidden>
+    <button class="btn menu-item" id="focus" type="button" role="menuitem" title="Focus mode (click-through strip)">Focus</button>
+    <button class="btn menu-item" id="monitor" type="button" role="menuitem" title="Switch monitor">Monitor</button>
+    <button class="btn menu-item" id="version" type="button" role="menuitem" title="Agents Village patch notes">Patch Notes</button>
+    <button class="btn menu-item" id="hide" type="button" role="menuitem" title="Hide strip">Hide strip</button>
+  </div>
+</div>
+<div id="hud">
+  <div class="mode-group">
+    <div class="seg" id="modes"></div>
+    <span id="status-dot" title="Engine status"></span>
+  </div>
+  <button class="btn" id="workers" type="button" aria-haspopup="true" aria-expanded="false" title="Workers, queue and open">Village &#9662;<span class="need-badge" id="need-badge" hidden>!</span></button>
+  <button class="btn gear" id="more" type="button" aria-haspopup="true" aria-expanded="false" title="Settings: focus, monitor, patch notes, hide strip" data-icon="gear"></button>
+</div>
+<script type="module" src="strip.js"></script>
+</body>
+</html>
