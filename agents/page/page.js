@@ -245,7 +245,8 @@ export function planWarnings(providers, at = Date.now()) {
 let usageShown = "", lastUsage = null;
 async function loadUsage() {
   let u = null;
-  try { const r = await fetch("api/usage"); if (r.ok) u = await r.json(); } catch { /* closed, or the static demo */ }
+  const staticDemo = document.documentElement.dataset.demo === "1";   // the GitHub Pages demo has no server: don't ask it
+  if (!staticDemo) try { const r = await fetch("api/usage"); if (r.ok) u = await r.json(); } catch { /* the village is closed */ }
   if (!u && demo) u = demoUsage(Date.now());
   lastUsage = u;
   const key = JSON.stringify(u?.providers || []) + Math.floor(Date.now() / 60e3);   // "resets in" moves every minute

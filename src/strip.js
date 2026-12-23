@@ -1,4 +1,6 @@
 import { MODES, MODE_LABELS, nextModeFromClick, describeMode, pillFor } from "./goji_mode.js";
+import { signalNote } from "./signal.js";
+import { fpsFromQuery, frameMs } from "./frame_rate.js";
 import { countReviews, pendingQueueCount } from "./state_diff.js";
 import { petGroundOffset, shouldFlipSprite } from "./pet_layout.js";
 import {
@@ -219,7 +221,7 @@ let homeBadges = {};                                  // petId -> badges, read b
 // "While you were away": greet once per absence of 4+ hours (welcome_back.js). The last look is saved each minute.
 const LOOK_STORE = "pv-last-look";
 let welcome = null, lookSavedAt = 0;
-document.addEventListener?.("visibilitychange", () => { if (!document.hidden) lookSavedAt = 0; });   // back on the page: check again
+document.addEventListener?.("visibilitychange", () => { if (!document.hidden) { lookSavedAt = 0; wokeUp(); } });   // back on the page: check again
 function noteLook(st) {
   if (document.hidden) return;                          // a background tab is not a look
   const now = Date.now();
@@ -756,14 +758,22 @@ function paintVillage(now) {
   drawBubbles(requests, now);
   drawFireflies(now);
   drawJobAnimations();
+  if (AGENTS !== "demo") drawNoSignal();
 }
 
 // 30 frames a second is plenty for 2-frame pixel art and roughly halves the work of an always-on strip
-// (a 144 Hz screen would otherwise draw it 144 times a second). ?fps=60 brings back the old rate.
-const FPS = Math.min(240, Math.max(5, Number(new URLSearchParams(LOC.search).get("fps")) || 30)), FRAME_MS = 1000 / FPS;
-let last = performance.now();
+// (a 144 Hz screen would otherwise draw it 144 times a second); a still village gets 15 (src/frame_rate.js).
+// ?fps=60 brings back the old rate.
+const FIXED_FPS = fpsFromQuery(LOC.search);
+let last = performance.now() - 1000;                  // the first picture is drawn at once, not after a sleep
 function frame(now) {
-  if (now - last < FRAME_MS - 2) { requestAnimationFrame(frame); return; }   // not yet time for the next picture
+  const want = frameMs({ fixedFps: FIXED_FPS, pets, weather, fx: villageFx });
+  if (now - last < want - 2) {                       // not yet time for the next picture: sleep until it is
+    const wait = want - (now - last) - 4;
+    if (wait > 4) setTimeout(() => requestAnimationFrame(frame), wait); else requestAnimationFrame(frame);
+    return;
+  }
+  if (now - last > 3000 && last > 0) wokeUp();        // frames stopped for a while: the page was asleep
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (!(HOUR >= 0 && HOUR < 24)) sgtHour = villageHour();
@@ -1453,6 +1463,28 @@ async function fetchWorkersData() {
   return r.json();
 }
 
+let lastStateOk = 0, signalGrace = 0;
+const startedAt = Date.now();
+// Back from a background tab, sleep or a long game: timers were paused, so ask at once and give the answer
+// a few seconds before calling it "no signal".
+function wokeUp() {
+  signalGrace = Date.now() + 8000;
+  pollState();
+}
+function drawNoSignal() {
+  if (Date.now() < signalGrace) return;
+  const text = signalNote(lastStateOk, startedAt, Date.now());
+  if (!text) return;
+  ctx.font = "bold 8px Consolas, monospace";
+  ctx.textAlign = "left";
+  const w = Math.ceil(ctx.measureText(text).width) + 12, x = 4, y = 4;
+  px(x, y, w, BUBBLE_H, "#2a211c");
+  px(x + 1, y + 1, w - 2, BUBBLE_H - 2, "#ffd0c4");
+  px(x + 1, y + 1, 3, BUBBLE_H - 2, "#e0533d");
+  ctx.fillStyle = "#2a211c";
+  ctx.fillText(text, x + 7, y + 9);
+}
+
 async function pollState() {
   const pollSeq = toggleCtl.beginPoll();
   const [stateRes, workersRes] = await Promise.allSettled([
@@ -1461,6 +1493,7 @@ async function pollState() {
   ]);
   const statePayload = stateRes.status === "fulfilled" ? stateRes.value : null;
   const workersPayload = workersRes.status === "fulfilled" ? workersRes.value : null;
+  if (statePayload || workersPayload) lastStateOk = Date.now();   // on the desktop the workers API alone is still news
   if (!statePayload && !workersPayload) return;
 
   const next = mergeWorkersPayload(statePayload, workersPayload);
