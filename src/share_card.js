@@ -15,7 +15,7 @@ export async function drawShareCard(card, { sprites = "village/sprites/", footer
   g.fillStyle = "#2a211c"; g.fillRect(24, 24, W - 48, H - 48);
   g.strokeStyle = "#5b4630"; g.lineWidth = 8; g.strokeRect(24, 24, W - 48, H - 48);
   const mono = 'ui-monospace, "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace';
-  g.fillStyle = "#f4d284"; g.font = `bold 54px ${mono}`; g.fillText(title, 70, 120);
+  g.fillStyle = "#f4d284"; g.font = `bold 54px ${mono}`; g.fillText(title, 70, 120, W - 140);   // never past the frame, whatever the font
   g.fillStyle = "#f4ead0"; g.font = `bold 34px ${mono}`;
   const step = lines.length > 4 ? 48 : 56;                  // five lines sit a little closer, so the pets keep their room
   lines.forEach((l, i) => g.fillText(l, 70, 196 + i * step, 700));

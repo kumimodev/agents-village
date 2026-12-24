@@ -67,6 +67,7 @@ import { REJECT_REASONS, createQuickReview } from "./quick_review.js";
 import { stuckBubble, stuckJobs, stuckNote } from "./stuck_jobs.js";
 import { WEATHER_EVERY_MS, WEATHER_URL, festivalAt, previewOf, weatherFor } from "./village_season.js";
 import { DASHBOARD_BASE } from "./config.js";
+import { sharedPageState } from "./shared_state.js";
 import { agentMode, isWebMode, webBase, webMessageFor, villageRows, toVillagePoint, toViewRect } from "./web_mode.js";
 
 // ?web=1: the same village inside the web dashboard (read-only; see web_mode.js).
@@ -106,6 +107,10 @@ const inv = (cmd, args) => {
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
 let W = 0, H = 0, dpr = 1;
+// Phones are 3x, but the village is pixel art drawn at 2x: a 3x canvas cost twice the drawing work (measured 22% vs 12%
+// of one core on a 390 px wide phone page) for a picture that looks the same. The desktop keeps the screen's own scale.
+const MAX_WEB_DPR = 2;
+const canvasDpr = () => (WEB ? Math.min(window.devicePixelRatio || 1, MAX_WEB_DPR) : window.devicePixelRatio || 1);
 // Phones on the web: the village is cut into stacked rows. viewW = visible width; W = whole village (viewW * rows); H = one row.
 let viewW = 0, rows = 1;
 // Strips narrower than the village (small or heavily scaled monitors) show all of it, scaled down and standing on the bottom edge.
@@ -724,8 +729,7 @@ function runJobEvents(prev, next) {
 }
 
 function draw(now = performance.now()) {
-  const curDpr = window.devicePixelRatio || 1;
-  if (curDpr !== dpr || window.innerWidth !== viewW || window.innerHeight !== H * rows) {
+  if (canvasDpr() !== dpr || window.innerWidth !== viewW || window.innerHeight !== H * rows) {
     resize(false);
   }
   if (rows === 1) {
@@ -766,7 +770,34 @@ function paintVillage(now) {
 // ?fps=60 brings back the old rate.
 const FIXED_FPS = fpsFromQuery(LOC.search);
 let last = performance.now() - 1000;                  // the first picture is drawn at once, not after a sleep
+// On a phone the village scrolls out of sight while you read the list below it; browsers keep drawing
+// same-site frames anyway. Out of sight, skip the pictures (pets wait) and look again twice a second.
+let outOfSight = false;
+if ((WEB || AGENTS) && typeof IntersectionObserver === "function") {
+  new IntersectionObserver((seen) => { outOfSight = !seen[seen.length - 1].isIntersecting; }).observe(canvas);
+}
+// The desktop strip hides itself during fullscreen games and when you hide it from the tray. Don't draw a hidden
+// window: ask Tauri once a second (a failed question counts as shown, so the village can never get stuck blank).
+let stripHidden = false;
+const stripWin = !WEB ? tauri()?.window?.getCurrentWindow?.() : null;
+if (stripWin?.isVisible) {
+  setInterval(() => {
+    Promise.resolve(stripWin.isVisible()).then((v) => {
+      const wasHidden = stripHidden;
+      stripHidden = v === false;
+      if (wasHidden && !stripHidden) wokeUp();         // back after a game: fresh news at once, no false no-signal
+    }, () => { stripHidden = false; });
+  }, 1000);
+}
+// Hidden during a game: ask the server every 30 s instead of every 5 s (less network traffic mid-game).
+const HIDDEN_POLL_MS = 30_000;
+let lastPollStart = 0;
 function frame(now) {
+  if (outOfSight || stripHidden) {
+    last = now;                                          // no catching up and no "woke up" when it comes back
+    setTimeout(() => requestAnimationFrame(frame), 500);
+    return;
+  }
   const want = frameMs({ fixedFps: FIXED_FPS, pets, weather, fx: villageFx });
   if (now - last < want - 2) {                       // not yet time for the next picture: sleep until it is
     const wait = want - (now - last) - 4;
@@ -904,7 +935,7 @@ function sendFocusRect(force) {
 
 function resize(skipReport) {
   const prevW = W;
-  dpr = window.devicePixelRatio || 1;
+  dpr = canvasDpr();
   viewW = window.innerWidth;
   rows = WEB ? villageRows(window.innerHeight) : 1;
   W = viewW * rows;
@@ -1447,6 +1478,10 @@ async function fetchVillageState() {
     const raw = await invoke("fetch_village_state", { url: STATE_URL });
     return typeof raw === "string" ? JSON.parse(raw) : raw;
   }
+  if (WEB) {
+    const shared = sharedPageState(window);   // the dashboard page already has it: don't download 0.5 MB twice
+    if (shared) return shared;
+  }
   const r = await fetch(STATE_URL, { cache: "no-store" });
   if (!r.ok) throw new Error(r.status);
   return r.json();
@@ -1486,6 +1521,11 @@ function drawNoSignal() {
 }
 
 async function pollState() {
+  // A background dashboard tab: coming back asks at once (wokeUp). Not the agent village: its page sends
+  // "needs you" alerts from a background tab, and its server is on the same computer anyway.
+  if (WEB && !AGENTS && document.hidden) return;
+  if (stripHidden && Date.now() - lastPollStart < HIDDEN_POLL_MS) return;
+  lastPollStart = Date.now();
   const pollSeq = toggleCtl.beginPoll();
   const [stateRes, workersRes] = await Promise.allSettled([
     fetchVillageState(),
