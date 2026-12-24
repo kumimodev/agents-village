@@ -283,15 +283,7 @@ Nothing is opened to the network: the village still only listens on `127.0.0.1`.
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A[Claude Code / Codex hooks] -- "short label, e.g. Edit cart.ts" --> V((Agents Village<br>on 127.0.0.1:4747))
-  S[Status line] -- plan limits, context % --> V
-  L[(Agents' own log files)] -- token counts --> V
-  V --> P[Village page]
-  V --> F[Float window]
-  V --> T[Terminal: status line, usage]
-```
+<p align="center"><img src="docs/how-it-works.png" width="880" alt="How it works: hooks in your agents, the Claude Code status line and the agents' own log files send short notes (like Edit cart.ts, plan 42%, token counts) to the Agents Village on 127.0.0.1:4747, which shows them on the village page, the Float window and in your terminal. All on your own computer, no internet, no keys."></p>
 
 A tiny Node program listens on your own computer. Hooks tell it what each session is doing, in a few words. The page draws the village on a canvas. There is no build step, no framework and no dependency.
 

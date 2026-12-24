@@ -167,6 +167,12 @@ pet-village install --statusline
 
 `pet-village status` 用文字显示同样的信息，`pet-village today` 总结你的一天，`pet-village doctor` 检查连接是否正常。
 
+## 工作原理
+
+<p align="center"><img src="docs/how-it-works.png" width="880" alt="工作原理：各个代理的 hook、Claude Code 状态栏和代理自己的日志文件，把简短的消息（例如 Edit cart.ts、套餐 42%、token 数）发给运行在 127.0.0.1:4747 的 Agents Village，再显示在村子页面、置顶小窗和终端里。全部在你自己的电脑上，不联网，不需要密钥。"></p>
+
+一个很小的 Node 程序在你自己的电脑上监听。hook 用几个词告诉它每个会话在做什么，页面在画布上画出村子。没有构建步骤，没有框架，也没有依赖。
+
 ## 隐私
 
 - 村子只监听你自己的电脑（`127.0.0.1`），不会访问互联网。
