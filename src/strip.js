@@ -67,7 +67,7 @@ import { REJECT_REASONS, createQuickReview } from "./quick_review.js";
 import { stuckBubble, stuckJobs, stuckNote } from "./stuck_jobs.js";
 import { WEATHER_EVERY_MS, WEATHER_URL, festivalAt, previewOf, weatherFor } from "./village_season.js";
 import { DASHBOARD_BASE } from "./config.js";
-import { sharedPageState } from "./shared_state.js";
+import { sharedPageState, waitForPageState } from "./shared_state.js";
 import { agentMode, isWebMode, webBase, webMessageFor, villageRows, toVillagePoint, toViewRect } from "./web_mode.js";
 
 // ?web=1: the same village inside the web dashboard (read-only; see web_mode.js).
@@ -1468,6 +1468,7 @@ window.addEventListener("blur", endDrag);
 
 // ---- polling ----
 let demo = null;
+let firstStateAsk = true;
 async function fetchVillageState() {
   if (AGENTS === "demo") {
     demo ||= (await import("./demo_village.js")).createDemo(Date.now());
@@ -1479,7 +1480,9 @@ async function fetchVillageState() {
     return typeof raw === "string" ? JSON.parse(raw) : raw;
   }
   if (WEB) {
-    const shared = sharedPageState(window);   // the dashboard page already has it: don't download 0.5 MB twice
+    // the dashboard page already has it: don't download it twice (at start, wait for the page's first copy)
+    const shared = sharedPageState(window) ?? (firstStateAsk ? await waitForPageState(window) : null);
+    firstStateAsk = false;
     if (shared) return shared;
   }
   const r = await fetch(STATE_URL, { cache: "no-store" });

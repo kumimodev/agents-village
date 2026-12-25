@@ -172,7 +172,7 @@ function tick() {
   try { s = frame.contentWindow.villageState; } catch { /* still loading */ }
   if (s && s !== last) { last = s; lastAt = Date.now(); }
   if (!last) return;
-  if (Date.now() - lastAt > 8000) { $("now").textContent = "The village is closed. Start it again with: pet-village"; $("now").hidden = false; $("alert").hidden = true; shown.alert = ""; document.title = "Agents Village (closed)"; return; }
+  if (Date.now() - lastAt > 8000) { $("now").textContent = `The village is closed. Start it again with: ${last.command || "pet-village"}`; $("now").hidden = false; $("alert").hidden = true; shown.alert = ""; document.title = "Agents Village (closed)"; return; }
   s = last;
   const here = s.workers.filter((w) => w.online).sort((a, b) => Boolean(b.attention) - Boolean(a.attention) || Boolean(b.your_turn) - Boolean(a.your_turn)), minute = Math.floor(Date.now() / 60e3);
   const calls = here.filter((w) => w.attention), n = s.totals.needs;
@@ -193,6 +193,7 @@ function tick() {
   });
   when("cards", [minute, here], () => $("cards").replaceChildren(...here.map(card)));
   $("empty").hidden = here.length > 0;
+  if (s.command) for (const pre of $("empty").querySelectorAll("pre[data-args]")) { const text = `${s.command} ${pre.dataset.args}`; if (pre.textContent !== text) pre.textContent = text; }   // only when it changes: a rewrite every tick would drop the reader's selection   // npx users have no pet-village command
   when("asleep", s.workers.filter((w) => !w.online).map((w) => [w.id, w.level, w.project]), () =>
     $("asleep").replaceChildren(...s.workers.filter((w) => !w.online).map((w) => { const n2 = el("div", "nap", pic(w.id, "sleeping"), `${w.name} Lv ${w.level}`); n2.title = [w.project && `Last seen in ${w.project}`, ...(w.badges || []).map((x) => `★ ${x.name}`)].filter(Boolean).join("\n"); return n2; })));
   when("log", s.log, () => $("log").replaceChildren(...s.log.map((l) => {

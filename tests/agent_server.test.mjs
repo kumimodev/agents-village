@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { addAntigravityHooks, addHooks, fromAntigravityHook, fromClaudeHook, fromGeminiHook, GEMINI_EVENTS, QWEN_EVENTS, DROID_EVENTS, COPILOT_EVENTS, fromCopilotHook, fromOpenCode, removeAntigravityHooks, hookEvents, programOf, removeHooks, toolLabel } from "../agents/claude_hooks.mjs";
-import { isLocalHost, startServer } from "../agents/server.mjs";
+import { commandName, isLocalHost, startServer } from "../agents/server.mjs";
 
 const at = (p) => fileURLToPath(new URL(`../agents/${p}`, import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pv-test-"));
@@ -120,6 +120,43 @@ test("hook script: silent, always succeeds, and reaches the village", async () =
   } finally { await s.close(); }
   const alone = await node([at("cli.mjs"), "run", "--", process.execPath, "-e", "process.exit(4)"], { env });
   assert.equal(alone.code, 4, "run works even when the village is closed");
+});
+
+test("PET_VILLAGE_PORT moves the village itself, like the hooks that read it", async () => {
+  const home = tmp(), port = 47000 + Math.floor(Math.random() * 900);
+  const child = spawn(process.execPath, [at("cli.mjs"), "--no-open"], { env: { ...process.env, PET_VILLAGE_HOME: path.join(home, "pv"), CLAUDE_CONFIG_DIR: path.join(home, "claude"), PET_VILLAGE_PORT: String(port) } });
+  try {
+    let out = "";
+    await new Promise((ok, no) => { child.stdout.on("data", (d) => { out += d; if (/open: http/.test(out)) ok(); }); child.on("exit", () => no(new Error(out))); setTimeout(() => no(new Error("no start: " + out)), 5000); });
+    assert.match(out, new RegExp(`localhost:${port}`));
+    assert.equal(fs.readFileSync(path.join(home, "pv", "port"), "utf8"), String(port), "hooks find it too");
+  } finally { child.kill(); }
+});
+
+test("hints name the command people typed: npx (the README way) or the installed pet-village", () => {
+  const home = tmp(), base = { ...process.env, PET_VILLAGE_HOME: path.join(home, "pv"), CLAUDE_CONFIG_DIR: path.join(home, "claude"), PET_VILLAGE_PORT: "1" };
+  delete base.npm_command;
+  // npx runs us from its _npx folder: a link with that name stands in for it
+  const npxDir = path.join(home, "_npx", "x"); fs.mkdirSync(path.dirname(npxDir), { recursive: true }); fs.symlinkSync(fileURLToPath(new URL("..", import.meta.url)), npxDir, "junction");
+  const run = (env, ...a) => spawnSync(process.execPath, [env.npm_command ? path.join(npxDir, "agents", "cli.mjs") : at("cli.mjs"), ...a], { env: { ...base, ...env }, encoding: "utf8" }).stdout;
+  assert.match(run({ npm_command: "exec" }, "status"), /Open it with: npx github:kumimodev\/agents-village$/m);
+  assert.match(run({ npm_command: "exec" }, "doctor"), /Connect it with: npx github:kumimodev\/agents-village install/);
+  assert.match(run({ npm_command: "exec" }, "help"), /You started this with npx/);
+  assert.match(run({}, "status"), /Open it with: pet-village$/m);
+  assert.doesNotMatch(run({}, "help"), /npx/);
+  assert.match(spawnSync(process.execPath, [at("cli.mjs"), "status"], { env: { ...base, npm_command: "exec" }, encoding: "utf8" }).stdout, /Open it with: pet-village$/m, "npm_command passed down from a parent npx is not enough");
+});
+
+test("the page learns what to type: the npx command for README users, pet-village otherwise", async () => {
+  const npx = "/home/me/.npm/_npx/1a2b/node_modules/pet-village/agents/cli.mjs", win = "C:\\Users\\me\\AppData\\Local\\npm-cache\\_npx\\1a2b\\node_modules\\pet-village\\agents\\cli.mjs";
+  assert.equal(commandName({ npm_command: "exec" }, npx), "npx github:kumimodev/agents-village");
+  assert.equal(commandName({ npm_command: "exec" }, win), "npx github:kumimodev/agents-village");
+  assert.equal(commandName({ npm_command: "exec" }, "/usr/lib/node_modules/pet-village/agents/cli.mjs"), "pet-village", "installed, but the terminal was started with npx");
+  assert.equal(commandName({}, npx), "pet-village");
+  const s = await startServer({ port: 0, home: tmp() });
+  try {
+    assert.equal(JSON.parse((await raw(s.port, { path: "/api/state" })).body).command, commandName());
+  } finally { await s.close(); }
 });
 
 test("install and uninstall on a real settings file", () => {

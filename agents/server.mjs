@@ -11,6 +11,9 @@ import { demoUsage } from "../src/demo_usage.js";
 import { createUsage } from "./usage.mjs";
 
 export const DEFAULT_PORT = 4747;
+/** The command people typed: the README's npx way (npm exec sets npm_command) or the installed pet-village. Hints and the page use it. */
+// Both checks: npm_command is inherited (a terminal or agent started with npx passes it on), the _npx folder is where npx runs us from.
+export const commandName = (env = process.env, script = process.argv[1] || "") => (env.npm_command === "exec" && /[\\/]_npx[\\/]/.test(script) ? "npx github:kumimodev/agents-village" : "pet-village");
 export const villageHome = () => process.env.PET_VILLAGE_HOME || path.join(os.homedir(), ".pet-village");
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +102,7 @@ export function startServer({ port = DEFAULT_PORT, demo = false, home = villageH
         if (context.has(w.session)) w.context = context.get(w.session).pct;
         if (plan && w.online && w.agent === "claude") w.plan = plan;      // pets look hungry when the plan is nearly used up
       }
+      st.command = commandName();   // the page's "how to connect" box shows what to type
       return reply(200, JSON.stringify(st), TYPES[".json"]);
     }
     if (url === "/api/usage") {

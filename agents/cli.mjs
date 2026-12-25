@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DROID_EVENTS, openCodePlugin, copilotHooks, removeCopilotHooks, addAntigravityHooks, addHooks, addStatusLine, hasOurLine, removeAntigravityHooks, removeHooks, removeStatusLine } from "./claude_hooks.mjs";
-import { DEFAULT_PORT, startServer, villageHome } from "./server.mjs";
+import { commandName, DEFAULT_PORT, startServer, villageHome } from "./server.mjs";
 
 const HELP = `
 Agents Village: your coding agents as pets in a pixel village.
@@ -41,6 +41,9 @@ Options
 
 Everything stays on this computer.
 `;
+
+// The command people typed, so every hint works for the README's npx way too (npm exec sets npm_command)
+const ME = commandName();
 
 const FLAGS = new Set(["no-open", "help", "statusline", "codex", "gemini", "antigravity", "qwen", "droid", "copilot", "opencode", "all", "json"]);
 export function parseArgs(argv) {
@@ -92,19 +95,20 @@ function openBrowser(url) {
 }
 
 async function start(o, demo) {
-  const port = o.port !== undefined ? Number(o.port) : DEFAULT_PORT + (demo ? 1 : 0);
+  // PET_VILLAGE_PORT moves the village too, not only the hooks and commands that read it (they used to disagree)
+  const port = o.port !== undefined ? Number(o.port) : (!demo && Number(process.env.PET_VILLAGE_PORT)) || DEFAULT_PORT + (demo ? 1 : 0);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("--port needs a number");
   let v;
   try { v = await startServer({ port, demo }); } catch (e) {
     if (e.code !== "EADDRINUSE") throw e;
     const mine = await fetch(`http://127.0.0.1:${port}/api/state`, { signal: AbortSignal.timeout(1000) }).then((r) => r.json()).catch(() => null);
-    if (!mine?.agents_village) throw new Error(`Port ${port} is used by another program. Try: pet-village --port ${port + 10}`);
+    if (!mine?.agents_village) throw new Error(`Port ${port} is used by another program. Try: ${ME} --port ${port + 10}`);
     console.log(`The village is already open: http://localhost:${port}`);
     if (!o["no-open"]) openBrowser(`http://localhost:${port}`);
     return;
   }
   console.log(`\n  Agents Village${demo ? " (demo)" : ""} is open: ${v.url}\n`);
-  if (!demo && !connected()) console.log("  Claude Code is not connected yet. In another terminal: pet-village install\n");
+  if (!demo && !connected()) console.log(`  Claude Code is not connected yet. In another terminal: ${ME} install\n`);
   console.log("  Press Ctrl+C to close it.");
   if (!o["no-open"]) openBrowser(v.url);
   for (const s of ["SIGINT", "SIGTERM"]) process.once(s, async () => { await v.close(); process.exit(0); });
@@ -154,31 +158,31 @@ function install(o = {}) {
   for (const f of ["pet-village-hook.mjs", "claude_hooks.mjs", "pet-village-statusline.mjs"]) fs.copyFileSync(path.join(here, f), path.join(dir, f));
   if (codex) {
     const backup = writeSettings(raw, addHooks(json, path.join(dir, "pet-village-hook.mjs"), "", "codex"));
-    return console.log(`Connected to Codex. One more step: start codex, type /hooks and trust the Agents Village hooks.\n  Hooks:  ${settingsFile()}${backup ? `\n  Backup: ${backup}` : ""}\n  Undo:   pet-village uninstall --codex`);
+    return console.log(`Connected to Codex. One more step: start codex, type /hooks and trust the Agents Village hooks.\n  Hooks:  ${settingsFile()}${backup ? `\n  Backup: ${backup}` : ""}\n  Undo:   ${ME} uninstall --codex`);
   }
   if (qwen) {
     const backup = writeSettings(raw, addHooks(json, path.join(dir, "pet-village-hook.mjs"), "", "qwen"));
-    return console.log(`Connected to Qwen Code. Sessions you start from now on show up in the village (type /hooks in qwen to see them).\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}\n  Undo:     pet-village uninstall --qwen`);
+    return console.log(`Connected to Qwen Code. Sessions you start from now on show up in the village (type /hooks in qwen to see them).\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}\n  Undo:     ${ME} uninstall --qwen`);
   }
   if (copilot) {
     const rest = removeCopilotHooks(json) || {}, ours = copilotHooks(path.join(dir, "pet-village-hook.mjs")), hooks = { ...(rest.hooks || {}) };
     for (const [e, list] of Object.entries(ours.hooks)) hooks[e] = [...(Array.isArray(hooks[e]) ? hooks[e] : []), ...list];
     const backup = writeSettings(raw, { ...rest, version: 1, hooks });
-    return console.log(`Connected to Copilot CLI. Sessions you start from now on show up in the village.\n  Hooks:  ${settingsFile()} (a file of its own)${backup ? `\n  Backup: ${backup}` : ""}\n  Undo:   pet-village uninstall --copilot`);
+    return console.log(`Connected to Copilot CLI. Sessions you start from now on show up in the village.\n  Hooks:  ${settingsFile()} (a file of its own)${backup ? `\n  Backup: ${backup}` : ""}\n  Undo:   ${ME} uninstall --copilot`);
   }
   if (droid) {
     const backup = writeSettings(raw, addHooks(json, path.join(dir, "pet-village-hook.mjs"), "", "droid"));
     let note = "";      // an event in ~/.factory/hooks.json replaces the same event in settings.json
     try { const h = JSON.parse(fs.readFileSync(path.join(factoryHome(), "hooks.json"), "utf8")), same = DROID_EVENTS.filter((e) => h && (h[e] || h.hooks?.[e])); if (same.length) note = `\n  Note:     ${path.join(factoryHome(), "hooks.json")} also sets ${same.join(", ")}; Droid uses those instead of ours for these events.`; } catch { /* no hooks.json */ }
-    return console.log(`Connected to Droid. Sessions you start from now on show up in the village (type /hooks in droid to see them).\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}${note}\n  Undo:     pet-village uninstall --droid`);
+    return console.log(`Connected to Droid. Sessions you start from now on show up in the village (type /hooks in droid to see them).\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}${note}\n  Undo:     ${ME} uninstall --droid`);
   }
   if (ag) {
     const backup = writeSettings(raw, addAntigravityHooks(json, path.join(dir, "pet-village-hook.mjs")));
-    return console.log(`Connected to Antigravity. Conversations you start from now on show up in the village (type /hooks to see them).\n  Hooks:  ${settingsFile()}${backup ? `\n  Backup: ${backup}` : ""}\n  Undo:   pet-village uninstall --antigravity`);
+    return console.log(`Connected to Antigravity. Conversations you start from now on show up in the village (type /hooks to see them).\n  Hooks:  ${settingsFile()}${backup ? `\n  Backup: ${backup}` : ""}\n  Undo:   ${ME} uninstall --antigravity`);
   }
   if (gemini) {
     const backup = writeSettings(raw, addHooks(json, path.join(dir, "pet-village-hook.mjs"), "", "gemini"));
-    return console.log(`Connected to Gemini CLI. Sessions you start from now on show up in the village (type /hooks in gemini to see them).\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}\n  Undo:     pet-village uninstall --gemini`);
+    return console.log(`Connected to Gemini CLI. Sessions you start from now on show up in the village (type /hooks in gemini to see them).\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}\n  Undo:     ${ME} uninstall --gemini`);
   }
   let next = addHooks(json, path.join(dir, "pet-village-hook.mjs"), version), line = "";
   if (o.statusline) {
@@ -187,7 +191,7 @@ function install(o = {}) {
     else line = `\n  Status line: you already have one, so I left it. To use ours instead, set its command to:\n    node "${path.join(dir, "pet-village-statusline.mjs").replace(/\\/g, "/")}"`;
   }
   const backup = writeSettings(raw, next);
-  console.log(`Connected. Claude Code sessions you start from now on show up in the village.${line}\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}\n  Undo:     pet-village uninstall`);
+  console.log(`Connected. Claude Code sessions you start from now on show up in the village.${line}\n  Settings: ${settingsFile()}${backup ? `\n  Backup:   ${backup}` : ""}\n  Undo:     ${ME} uninstall`);
 }
 function installOpenCode() {
   const dir = path.join(villageHome(), "hook"), here = path.dirname(fileURLToPath(import.meta.url));
@@ -197,7 +201,7 @@ function installOpenCode() {
   if (fs.existsSync(file) && !openCodeOn()) throw new Error(`${file} already exists and is not ours, so I left it alone.`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, openCodePlugin(path.join(dir, "claude_hooks.mjs"), villageHome()));
-  console.log(`Connected to OpenCode. Sessions you start from now on show up in the village.\n  Plugin: ${file} (a file of its own)\n  Undo:   pet-village uninstall --opencode`);
+  console.log(`Connected to OpenCode. Sessions you start from now on show up in the village.\n  Plugin: ${file} (a file of its own)\n  Undo:   ${ME} uninstall --opencode`);
 }
 /** Which agents live on this computer, judged by their settings folders. Claude Code is always included. */
 export function agentsHere(home = os.homedir(), env = process.env) {
@@ -241,7 +245,7 @@ function uninstall() {
 // ---- any other tool ----
 async function run(o) {
   const [cmd, ...args] = o.rest;
-  if (!cmd) throw new Error("What should I run? Example: pet-village run -- npm test");
+  if (!cmd) throw new Error(`What should I run? Example: ${ME} run -- npm test`);
   const name = path.basename(cmd).slice(0, 20);
   const e = { agent: o.agent || name, session: o.session || `run-${randomUUID()}`, project: o.project || path.basename(process.cwd()) };
   const tell = (type, label) => send(o, { ...e, type, label });
@@ -260,7 +264,7 @@ async function run(o) {
 
 async function status(o) {
   const s = await fetch(`http://127.0.0.1:${portOf(o)}/api/state`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json()).catch(() => null);
-  if (!s) { console.log("The village is closed. Open it with: pet-village"); process.exitCode = 1; return; }
+  if (!s) { console.log(`The village is closed. Open it with: ${ME}`); process.exitCode = 1; return; }
   const here = s.workers.filter((w) => w.online);
   if (!here.length) console.log("Everyone is asleep.");
   for (const w of here) console.log(`${w.name.padEnd(5)} Lv${String(w.level).padEnd(3)} ${w.project}: ${w.attention ? `NEEDS YOU (${w.attention.text})` : w.state === "idle" ? "ready" : w.bubble || "working"}`);
@@ -269,7 +273,7 @@ async function status(o) {
 const hm = (ms) => (ms >= 3600e3 ? `${Math.floor(ms / 3600e3)}h ${Math.round((ms % 3600e3) / 60e3)}m` : `${Math.round(ms / 60e3)} min`);
 async function today(o) {
   const s = await fetch(`http://127.0.0.1:${portOf(o)}/api/state`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json()).catch(() => null);
-  if (!s) { console.log("The village is closed. Open it with: pet-village"); process.exitCode = 1; return; }
+  if (!s) { console.log(`The village is closed. Open it with: ${ME}`); process.exitCode = 1; return; }
   const t = s.totals, n = (v, one) => `${v} ${one}${v === 1 ? "" : "s"}`, day = new Date().toDateString().slice(0, 10);
   const lines = [`Agents Village, ${day}`, `  ${n(t.done_today, "task")} done, ${hm(t.work_ms_today || 0)} of work`];
   if (t.calls_today) lines.push(`  ${n(t.calls_today, "call")} for help answered, usually in ${Math.max(1, Math.round(t.wait_avg_ms / 1000))} seconds`);
@@ -285,7 +289,7 @@ async function usage(o = {}) {
   const { createUsage } = await import("./usage.mjs");
   const u = await createUsage().scan();
   if (o.json) return console.log(JSON.stringify(u, null, 2));
-  if (!u.providers.length) return console.log("No coding agent logs from the last 7 days on this computer (Claude Code, Codex, Gemini CLI, OpenCode, Copilot CLI, Qwen Code, Cline, Roo Code, Kilo Code).");
+  if (!u.providers.length) return console.log(`No coding agent logs from the last 7 days on this computer. "${ME} doctor" shows where each of the tools it reads is looked for.`);
   const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
   const bar = (p) => `[${"#".repeat(Math.round(Math.min(100, p) / 10)).padEnd(10, ".")}]`;
   for (const p of u.providers) {
@@ -302,13 +306,13 @@ async function doctor(o) {
   const [major, minor] = process.versions.node.split(".").map(Number);
   ok(major > 18 || (major === 18 && minor >= 17), `Node ${process.versions.node}`, "Agents Village needs Node 18.17 or newer.");
   const s = await fetch(`http://127.0.0.1:${portOf(o)}/api/state`, { signal: AbortSignal.timeout(1500) }).then((r) => r.json()).catch(() => null);
-  ok(Boolean(s?.agents_village), `Village ${s?.agents_village ? `open on port ${portOf(o)}, ${s.totals.sessions} session(s) now` : `closed (port ${portOf(o)})`}`, "Open it with: pet-village");
+  ok(Boolean(s?.agents_village), `Village ${s?.agents_village ? `open on port ${portOf(o)}, ${s.totals.sessions} session(s) now` : `closed (port ${portOf(o)})`}`, `Open it with: ${ME}`);
   const look = (isCodex, isGemini = false, isAg = false, isQwen = false, isDroid = false, isCopilot = false) => { codex = isCodex; gemini = isGemini; ag = isAg; qwen = isQwen; droid = isDroid; copilot = isCopilot; try { const { json } = readSettings(); return { file: settingsFile(), json }; } catch (e) { return { file: settingsFile(), error: e.message }; } finally { codex = false; gemini = false; ag = false; qwen = false; droid = false; copilot = false; } };
   const claude = look(false), cx = look(true), gm = look(false, true), agy = look(false, false, true), qw = look(false, false, false, true), dr = look(false, false, false, false, true), cp = look(false, false, false, false, false, true), hookIn = (c) => JSON.stringify(c.json || {}).includes("pet-village-hook");
   const hookFile = path.join(villageHome(), "hook", "pet-village-hook.mjs");
   if (claude.error) ok(false, "Claude Code settings", claude.error);
-  else ok(hookIn(claude), `Claude Code ${hookIn(claude) ? "connected" : "not connected"} (${claude.file})`, "Connect it with: pet-village install   (or use the plugin)");
-  if ([claude, cx, gm, agy, qw, dr, cp].some(hookIn) || openCodeOn()) ok(fs.existsSync(hookFile), `Hook script ${hookFile}`, "It is missing. Run pet-village install again.");
+  else ok(hookIn(claude), `Claude Code ${hookIn(claude) ? "connected" : "not connected"} (${claude.file})`, `Connect it with: ${ME} install   (or use the plugin)`);
+  if ([claude, cx, gm, agy, qw, dr, cp].some(hookIn) || openCodeOn()) ok(fs.existsSync(hookFile), `Hook script ${hookFile}`, `It is missing. Run ${ME} install again.`);
   if (hasOurLine(claude.json)) console.log("ok   Status line on");
   else if (claude.json?.statusLine) console.log("     Status line: you use your own");
   if (cx.error) ok(false, "Codex hooks", cx.error);
@@ -331,23 +335,24 @@ async function doctor(o) {
     || (on.opencode && read(openCodeFile()) !== openCodePlugin(path.join(villageHome(), "hook", "claude_hooks.mjs"), villageHome()));
   if (Object.values(on).some(Boolean) && stale) {
     const flag = { claude: hasOurLine(claude.json) ? " --statusline" : "", codex: " --codex", gemini: " --gemini", antigravity: " --antigravity", qwen: " --qwen", droid: " --droid", copilot: " --copilot", opencode: " --opencode" };
-    console.log(`--   The installed hook files are from an older Agents Village (or missing).\n      Update them with: ${Object.keys(on).filter((k) => on[k]).map((k) => `pet-village install${flag[k]}`).join("  and  ")}`);
+    console.log(`--   The installed hook files are from an older Agents Village (or missing).\n      Update them with: ${Object.keys(on).filter((k) => on[k]).map((k) => `${ME} install${flag[k]}`).join("  and  ")}`);
   }
   const idle = agentsHere().filter((a) => a.id !== "claude" && !on[a.id]);
-  if (idle.length) console.log(`     Also on this computer, not connected: ${idle.map((a) => a.name).join(", ")}. Connect them all: pet-village install --all`);
+  if (idle.length) console.log(`     Also on this computer, not connected: ${idle.map((a) => a.name).join(", ")}. Connect them all: ${ME} install --all`);
   const { createUsage } = await import("./usage.mjs");
+  const tilde = (p) => (p.startsWith(os.homedir()) ? `~${p.slice(os.homedir().length)}` : p);
   const src = createUsage().sources(), seen = src.filter((x) => x.found);
-  ok(seen.length > 0, `Usage: ${seen.length ? `reads ${seen.map((x) => x.name).join(", ")}` : "no agent logs found"}`, `Looked in: ${src.map((x) => x.dir).join(", ")}`);
+  ok(seen.length > 0, `Usage: ${seen.length ? `reads ${seen.map((x) => x.name).join(", ")}` : "no agent logs found"}`, `Looked in (one place per tool):\n${src.map((x) => `        ${x.name}: ${tilde(x.dir)}`).join("\n")}`);
   const missing = src.filter((y) => !y.found);
-  if (seen.length && missing.length) console.log(`     Not found (fine if you do not use them): ${missing.map((x) => x.name).join(", ")}. Where each one is looked for: pet-village doctor --json`);
+  if (seen.length && missing.length) console.log(`     Not found (fine if you do not use them): ${missing.map((x) => x.name).join(", ")}. Where each one is looked for: ${ME} doctor --json`);
   const plan = createUsage().claudePlan();
-  if (seen.some((x) => x.name === "Claude Code")) console.log(plan ? `ok   Claude plan limits known (${plan.label} ${plan.used}%)` : "     Claude plan limits appear once the Agents Village status line runs (pet-village install --statusline)");
+  if (seen.some((x) => x.name === "Claude Code")) console.log(plan ? `ok   Claude plan limits known (${plan.label} ${plan.used}%)` : `     Claude plan limits appear once the Agents Village status line runs (${ME} install --statusline)`);
   console.log(`     Villagers and levels are kept in ${villageHome()}`);
 }
 
 export async function main(argv) {
   const o = parseArgs(argv), cmd = o._[0] || "start";
-  if (o.help || cmd === "help") return console.log(HELP);
+  if (o.help || cmd === "help") return console.log(ME === "pet-village" ? HELP : `${HELP}\nYou started this with npx: type "${ME}" wherever it says pet-village.\n`);
   if (cmd === "start") return start(o, false);
   if (cmd === "demo") return start(o, true);
   codex = Boolean(o.codex); gemini = !codex && Boolean(o.gemini); ag = !codex && !gemini && Boolean(o.antigravity); qwen = !codex && !gemini && !ag && Boolean(o.qwen); droid = !codex && !gemini && !ag && !qwen && Boolean(o.droid); copilot = !codex && !gemini && !ag && !qwen && !droid && Boolean(o.copilot); opencode = !codex && !gemini && !ag && !qwen && !droid && !copilot && Boolean(o.opencode);
@@ -362,17 +367,17 @@ export async function main(argv) {
     const pet = o._[1], project = o.project || (await projectHere(o));
     const names = ["Mira", "Bram", "Lulu", "Ren", "Pip", "Nova", "Coco", "Sol"];
     if (!pet || !names.some((n) => n.toLowerCase() === pet.toLowerCase())) throw new Error(`Which villager? One of: ${names.join(", ")}`);
-    if (!(await send(o, { type: "adopt", session: "cli", agent: "you", project, label: pet }))) throw new Error("The village is closed. Open it with: pet-village");
+    if (!(await send(o, { type: "adopt", session: "cli", agent: "you", project, label: pet }))) throw new Error(`The village is closed. Open it with: ${ME}`);
     return console.log(`${pet[0].toUpperCase()}${pet.slice(1).toLowerCase()} now looks after ${project}.`);
   }
   if (cmd === "send") {
     const type = o._[1];
     if (!["start", "prompt", "activity", "needs", "done", "failed", "interrupted", "end"].includes(type)) throw new Error("send needs one of: start, prompt, activity, needs, done, failed, end");
     const project = o.project || path.basename(process.cwd()), agent = o.agent || "agent";
-    if (!(await send(o, { type, agent, project, session: o.session || `${agent}-${project}`, label: o.label || "" }))) throw new Error("The village is closed. Open it with: pet-village");
+    if (!(await send(o, { type, agent, project, session: o.session || `${agent}-${project}`, label: o.label || "" }))) throw new Error(`The village is closed. Open it with: ${ME}`);
     return;
   }
-  throw new Error(`I don't know "${cmd}". Try: pet-village help`);
+  throw new Error(`I don't know "${cmd}". Try: ${ME} help`);
 }
 
 const isMain = () => { try { return fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url); } catch { return false; } };
