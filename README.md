@@ -149,7 +149,7 @@ There are eight villagers. If you open more sessions than that, the extra ones w
 | **Mistral Vibe, Zed** | via `run` / `send` | ✅ per session | | nothing: they keep one total per session (Zed: per thread, Node 22.15+), counted on the day it was last used |
 | **Any command or script** | ✅ | | | `pet-village run -- npm test` |
 
-**Tested how:** Claude Code (2.1.353), Gemini CLI (0.74.1), Qwen Code (0.31.0), OpenCode (1.19.6), Copilot CLI (1.0.129), Codex (0.179.0) and Factory Droid (1.39.0) were run end to end, start to finish (the last five offline, against a small local stand-in for the model). Antigravity, Amp, Kimi CLI, Goose, Crush, OpenClaude, Grok Build, Mistral Vibe, Zed and the Cline family follow their documentation or published log readers, with tests for each format. If something looks off with your version, [open an issue](../../issues) and include `pet-village doctor`.
+**Tested how:** Claude Code (2.1.353), Gemini CLI (0.74.1), Qwen Code (0.31.0), OpenCode (1.19.6), Copilot CLI (1.0.129), Codex (0.179.0) and Factory Droid (1.39.0) were run end to end (the last five offline, against a small local stand-in for the model). Antigravity, Amp, Kimi CLI, Goose, Crush, OpenClaude, Grok Build, Mistral Vibe, Zed and the Cline family follow their documentation or published log readers, with tests for each format. If something looks off with your version, [open an issue](../../issues) and include `pet-village doctor`.
 
 Want your agent on this list? Its hooks would go next to `agents/claude_hooks.mjs`, and its usage reader into `agents/usage.mjs`. [Ideas and pull requests are welcome.](#contributing)
 
@@ -327,7 +327,7 @@ npm test
 - `agents/claude_hooks.mjs` turns Claude Code hooks into village events. Support for another agent would go next to it.
 - `agents/usage.mjs` reads usage from local log files. A new provider is one function and a test.
 
-## License
+## Licence
 
 The code is MIT licensed. The villager characters and the village artwork are **not**: they are all rights reserved (see [ART-LICENSE.md](ART-LICENSE.md)). If you build something new from the code, please draw your own characters.
 

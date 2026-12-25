@@ -36,7 +36,7 @@ const LOOK = {
   dusk: { sky: ["#4a3f7c", "#8d5a92", "#dd7f83", "#ffc58a"], far: "#a0648c", near: "#6d4a78", tint: "#e9b9b4" },
   night: { sky: ["#0e1236", "#182052", "#27346e", "#3f5288"], far: "#22305f", near: "#182448", tint: "#8c94cf" },
 };
-const WET = { rain: 0.55, storm: 0.8, cloudy: 0.25 };
+const WET = { rain: 0.55, storm: 0.8, cloudy: 0.38 };   // cloudy: overcast, so no sun, moon or stars either
 /** Colours for an hour of the day: day fades to night, with a warm band at sunrise and sunset. Bad weather greys them. */
 export function lookAt(hour, weather = "clear") {
   const { night, dusk } = lightAt(hour);
@@ -152,14 +152,14 @@ export function createScene() {
         for (let x = y % 2; x < W; x += f > 0.8 ? 2 : 4) c.fillRect(x, y, 1, 1);
       }
     }
-    if (look.night > 0.5 && look.wet < 0.5) {
+    if (look.night > 0.5 && look.wet < 0.3) {
       const n = Math.round(W / 13);
       for (let i = 0; i < n; i++) R(c, HS(i, 61) * W, HS(i, 62) * 26, 1, 1, i % 5 ? "#cdd6ff" : "#7c88c8");
     }
     // sun or moon
     const x = Math.round(W * 0.72), moon = look.night > 0.5, y = moon ? 10 : Math.round(9 + 11 * look.dusk);
     const r = moon && fullMoon ? 7 : 5;
-    if (look.wet < 0.5) {
+    if (look.wet < 0.3) {
     glow(c, x, y, moon ? r * 2.4 : 15, moon ? "#aab8ff" : "#fff0b0", moon ? 0.3 : 0.5);
     for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
       if (i * i + j * j >= r * r + 3) continue;

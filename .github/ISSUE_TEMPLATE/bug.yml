@@ -1,5 +1,5 @@
 name: Something does not work
-description: A pet does not wake up, looks wrong, or the village will not open
+description: A villager does not wake up or looks wrong, or the village will not open
 body:
   - type: textarea
     id: what

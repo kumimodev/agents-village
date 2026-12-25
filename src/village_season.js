@@ -1,17 +1,19 @@
 // Weather and festivals (v0.6.0). Pure helpers; strip.js does the fetching, village_scene.js the drawing.
 
 // Open-Meteo: free, no account or key. The request only carries Singapore's location.
-export const WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=1.35&longitude=103.82&current=weather_code";
+export const WEATHER_URL = "https://api.open-meteo.com/v1/forecast?latitude=1.35&longitude=103.82&current=weather_code,precipitation";
 export const WEATHER_EVERY_MS = 30 * 60e3;
 export const WEATHERS = Object.freeze(["clear", "cloudy", "rain", "storm"]);
 
-/** WMO weather code -> clear | cloudy | rain | storm. Anything unknown is clear. */
+/** WMO weather code -> clear | cloudy | rain | storm. Anything unknown is clear.
+ *  Drizzle (51-57) shows as cloudy: in Singapore the forecast calls most grey hours "drizzle" (57% of a December week
+ *  drew rain, while from a window it looked cloudy). Rain and showers need some actual water in the last 15 minutes. */
 export function weatherFor(payload) {
-  const raw = payload?.current?.weather_code;
+  const raw = payload?.current?.weather_code, mm = payload?.current?.precipitation;
   const code = typeof raw === "number" ? raw : NaN;
   if (code >= 95 || code === 65 || code === 82) return "storm";
-  if (code >= 51) return "rain";
-  if (code === 3 || code === 45 || code === 48) return "cloudy";
+  if (code >= 61) return typeof mm === "number" && mm < 0.1 ? "cloudy" : "rain";
+  if ((code >= 51 && code <= 57) || code === 3 || code === 45 || code === 48) return "cloudy";
   return "clear";
 }
 

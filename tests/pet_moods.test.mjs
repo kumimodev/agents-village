@@ -59,7 +59,10 @@ test("job outcomes: only changes since the last poll count, and rejected jobs st
 
 test("weather codes, and junk reads as clear", () => {
   const w = (weather_code) => weatherFor({ current: { weather_code } });
-  assert.deepEqual([0, 2, 3, 45, 51, 61, 80, 65, 95].map(w), ["clear", "clear", "cloudy", "cloudy", "rain", "rain", "rain", "storm", "storm"]);
+  assert.deepEqual([0, 2, 3, 45, 51, 53, 55, 61, 80, 65, 95].map(w), ["clear", "clear", "cloudy", "cloudy", "cloudy", "cloudy", "cloudy", "rain", "rain", "storm", "storm"]);
+  // drizzle stays cloudy whatever falls; rain needs some water (an old reply without the amount still rains)
+  const wp = (weather_code, precipitation) => weatherFor({ current: { weather_code, precipitation } });
+  assert.deepEqual([wp(53, 0.15), wp(61, 0.05), wp(61, 0.3), wp(80, 0), wp(81, 1.2), wp(95, 0)], ["cloudy", "cloudy", "rain", "cloudy", "rain", "storm"]);
   for (const junk of [null, {}, { current: {} }, { current: { weather_code: "x" } }]) assert.equal(weatherFor(junk), "clear");
 });
 

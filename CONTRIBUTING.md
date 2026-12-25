@@ -6,7 +6,7 @@ Thank you for wanting to help. Agents Village is small on purpose: plain JavaScr
 
 ```sh
 git clone https://github.com/kumimodev/agents-village
-cd pet-village
+cd agents-village
 npm run demo     # the village with made-up sessions, at http://localhost:4747
 npm test         # everything should pass before and after your change
 ```
@@ -36,4 +36,4 @@ npm test         # everything should pass before and after your change
 - **Tests** for new behaviour, in `tests/`.
 - **Art:** the villager characters and village art are all rights reserved (see [ART-LICENSE.md](ART-LICENSE.md)). Please don't add or change villager sprites in a pull request; open an issue with your idea instead.
 
-By sending a pull request you agree that your code is released under the MIT license of this project.
+By sending a pull request you agree that your code is released under this project's MIT licence.

@@ -1,5 +1,5 @@
 name: Idea
-description: A new pet, building, agent or anything else
+description: A new villager, building, agent or anything else
 body:
   - type: textarea
     id: idea
