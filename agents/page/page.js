@@ -172,7 +172,7 @@ function tick() {
   try { s = frame.contentWindow.villageState; } catch { /* still loading */ }
   if (s && s !== last) { last = s; lastAt = Date.now(); }
   if (!last) return;
-  if (Date.now() - lastAt > 8000) { $("now").textContent = `The village is closed. Start it again with: ${last.command || "pet-village"}`; $("now").hidden = false; $("alert").hidden = true; shown.alert = ""; document.title = "Agents Village (closed)"; return; }
+  if (Date.now() - lastAt > 8000) { $("now").textContent = `The village is closed. Start it again with: ${last.command || "pet-village"}`; $("now").classList.remove("off"); $("alert").classList.add("off"); shown.alert = ""; document.title = "Agents Village (closed)"; return; }
   s = last;
   const here = s.workers.filter((w) => w.online).sort((a, b) => Boolean(b.attention) - Boolean(a.attention) || Boolean(b.your_turn) - Boolean(a.your_turn)), minute = Math.floor(Date.now() / 60e3);
   const calls = here.filter((w) => w.attention), n = s.totals.needs;
@@ -187,8 +187,8 @@ function tick() {
   if (s.visitors) bits.push(`${plural(s.visitors, "visitor")} waiting for a free villager`);
   $("now").textContent = `${s.demo ? "Demo with made-up sessions. " : ""}${bits.join(" · ")}`;
   when("alert", calls.map((w) => [w.project, w.attention.text]), () => {
-    $("alert").hidden = !calls.length;
-    $("now").hidden = calls.length > 0;       // same line, so the village does not jump
+    $("alert").classList.toggle("off", !calls.length);
+    $("now").classList.toggle("off", calls.length > 0);       // same slot (#line), so nothing jumps
     $("alert").textContent = calls.map((w) => `${w.name} needs you in ${w.project}: ${w.attention.text}`).join("  |  ");
   });
   when("cards", [minute, here], () => $("cards").replaceChildren(...here.map(card)));
@@ -207,8 +207,14 @@ function tick() {
     share.addEventListener("click", () => downloadShareCard(last, lastUsage));
     $("paper").replaceChildren(paperView(s), share);
   });
+  drawn = true;
 }
 setInterval(tick, 400);
+// Show the parts below the village once the first news and the usage are drawn; after 3 s at the latest (a closed village).
+let drawn = false, usageTried = false;
+const reveal = () => document.body.classList.add("ready");
+const readyCheck = setInterval(() => { if (drawn && usageTried) { reveal(); clearInterval(readyCheck); } }, 100);
+setTimeout(reveal, 3000);
 
 // ---- usage: plan limits and tokens per provider, counted from files on this computer ----
 const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
@@ -250,6 +256,7 @@ async function loadUsage() {
   if (!staticDemo) try { const r = await fetch("api/usage"); if (r.ok) u = await r.json(); } catch { /* the village is closed */ }
   if (!u && demo) u = demoUsage(Date.now());
   lastUsage = u;
+  usageTried = true;
   const key = JSON.stringify(u?.providers || []) + Math.floor(Date.now() / 60e3);   // "resets in" moves every minute
   if (key === usageShown) return;
   usageShown = key;
